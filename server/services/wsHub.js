@@ -16,14 +16,8 @@ class WsHub {
       ws.on('pong', () => {
         ws.isAlive = true;
       });
-
-      ws.on('close', () => {
-        this.clients.delete(ws);
-      });
-
-      ws.on('error', () => {
-        this.clients.delete(ws);
-      });
+      ws.on('close', () => this.clients.delete(ws));
+      ws.on('error', () => this.clients.delete(ws));
 
       this.send(ws, {
         type: 'hello',

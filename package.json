@@ -1,15 +1,15 @@
 {
   "name": "mykeypad",
-  "version": "1.0.0",
+  "version": "2.0.1",
   "private": true,
-  "description": "My Keypad - Local-first PC-to-Phone Desk Panel & Claude Code Approval Deck",
+  "description": "My Keypad v2 - Customizable 3D Desk Panel, Floating Jog Dial, Boss Key & Claude Code Deck",
   "scripts": {
     "setup": "npm install && npm --prefix client install && npm --prefix client run build",
     "build": "npm --prefix client run build",
     "start": "node server/index.js",
     "dev:server": "node --watch server/index.js",
     "dev:client": "npm --prefix client run dev",
-    "test": "node --check server/index.js && node --check server/config.js && node --check server/routes/api.js && node --check server/services/osControl.js && node --check server/services/claudeHookService.js && node --check server/services/wsHub.js && node --check hooks/claude-hook.js"
+    "test": "node --check server/index.js && node --check server/config.js && node --check server/repos/settingsRepo.js && node --check server/routes/api.js && node --check server/services/osControl.js && node --check server/services/claudeHookService.js && node --check server/services/wsHub.js && node --check hooks/claude-hook.js"
   },
   "dependencies": {
     "express": "^4.21.2",

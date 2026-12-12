@@ -58,109 +58,60 @@ class ClaudeHookService {
       const timer = setTimeout(() => {
         if (!this.pending.has(id)) return;
         this.pending.delete(id);
-        this.recordHistory({
-          id,
-          toolName: info.toolName,
-          commandPreview: info.commandPreview,
-          decision: 'timeout',
-          createdAt,
-        });
+        this.recordHistory({ id, toolName: info.toolName, commandPreview: info.commandPreview, decision: 'timeout', createdAt });
         wsHub.broadcast({ type: 'hook:resolved', payload: { id, decision: 'timeout' } });
         resolve({ decision: 'timeout', hookResponse: {} });
       }, timeoutMs);
 
-      const entry = {
-        id,
-        ...info,
-        createdAt,
-        isTest,
-        resolve,
-        timer,
-      };
-
-      this.pending.set(id, entry);
-
+      this.pending.set(id, { id, ...info, createdAt, isTest, resolve, timer });
       wsHub.broadcast({
         type: 'hook:pending',
-        payload: {
-          id,
-          toolName: info.toolName,
-          commandPreview: info.commandPreview,
-          cwd: info.cwd,
-          createdAt,
-          isTest,
-        },
+        payload: { id, toolName: info.toolName, commandPreview: info.commandPreview, cwd: info.cwd, createdAt, isTest },
       });
     });
   }
 
   decide(id, decision, reason = '') {
     const entry = this.pending.get(id);
-    if (!entry) {
-      return { found: false };
-    }
+    if (!entry) return { found: false };
 
     clearTimeout(entry.timer);
     this.pending.delete(id);
 
     const normalized = decision === 'allow' ? 'allow' : 'deny';
-    this.recordHistory({
-      id,
-      toolName: entry.toolName,
-      commandPreview: entry.commandPreview,
-      decision: normalized,
-      createdAt: entry.createdAt,
-    });
+    this.recordHistory({ id, toolName: entry.toolName, commandPreview: entry.commandPreview, decision: normalized, createdAt: entry.createdAt });
+    wsHub.broadcast({ type: 'hook:resolved', payload: { id, decision: normalized } });
 
-    wsHub.broadcast({
-      type: 'hook:resolved',
-      payload: { id, decision: normalized },
-    });
-
-    let hookResponse = {};
-    if (entry.hookEventName === 'PreToolUse') {
-      hookResponse = {
-        hookSpecificOutput: {
-          hookEventName: 'PreToolUse',
-          permissionDecision: normalized,
-          permissionDecisionReason:
-            reason || (normalized === 'allow' ? 'Approved from My Keypad' : 'Denied from My Keypad'),
-        },
-      };
-    } else {
-      hookResponse = {
-        hookSpecificOutput: {
-          hookEventName: 'PermissionRequest',
-          decision:
-            normalized === 'allow'
-              ? { behavior: 'allow' }
-              : {
-                  behavior: 'deny',
-                  message: reason || 'Denied from My Keypad',
-                },
-        },
-      };
-    }
+    const hookResponse =
+      entry.hookEventName === 'PreToolUse'
+        ? {
+            hookSpecificOutput: {
+              hookEventName: 'PreToolUse',
+              permissionDecision: normalized,
+              permissionDecisionReason: reason || (normalized === 'allow' ? 'Approved from My Keypad' : 'Denied from My Keypad'),
+            },
+          }
+        : {
+            hookSpecificOutput: {
+              hookEventName: 'PermissionRequest',
+              decision:
+                normalized === 'allow'
+                  ? { behavior: 'allow' }
+                  : { behavior: 'deny', message: reason || 'Denied from My Keypad' },
+            },
+          };
 
     entry.resolve({ decision: normalized, hookResponse });
     return { found: true, decision: normalized };
   }
 
   notifyDone(summary = 'Claude Code finished its task') {
-    wsHub.broadcast({
-      type: 'claude:done',
-      payload: {
-        summary,
-        timestamp: new Date().toISOString(),
-      },
-    });
+    wsHub.broadcast({ type: 'claude:done', payload: { summary, timestamp: new Date().toISOString() } });
   }
 
   recordHistory(item) {
     this.history.unshift(item);
-    if (this.history.length > 25) {
-      this.history.length = 25;
-    }
+    if (this.history.length > 25) this.history.length = 25;
   }
 }
 

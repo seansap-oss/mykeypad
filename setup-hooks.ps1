@@ -46,4 +46,4 @@ $settings["hooks"]["Stop"] = @(
 )
 
 $settings | ConvertTo-Json -Depth 10 | Set-Content -Path $settingsPath -Encoding UTF8
-Write-Host "My Keypad hooks installed into $settingsPath (backup saved at $settingsPath.bak)" -ForegroundColor Green
+Write-Host "My Keypad v2 hooks installed into $settingsPath" -ForegroundColor Green

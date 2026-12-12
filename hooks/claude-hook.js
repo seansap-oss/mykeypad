@@ -16,9 +16,7 @@ process.stdin.on('end', () => {
 
   const endpoint = eventMode === 'stop' ? '/api/claude-done' : '/api/claude-hook';
   const body = JSON.stringify(
-    eventMode === 'stop'
-      ? { summary: 'Claude Code finished its response' }
-      : payload
+    eventMode === 'stop' ? { summary: 'Claude Code finished its response' } : payload
   );
 
   const req = http.request(

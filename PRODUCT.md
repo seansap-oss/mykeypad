@@ -1,25 +1,20 @@
-# My Keypad — Product Spec (v1.0)
+# My Keypad — Product Spec (v2.0)
 
 ## 1. Purpose
-My Keypad turns an old smartphone into a dedicated, local-first desk control panel and Claude Code approval deck for a Windows PC (with macOS support), running over local Wi-Fi on port 4040 with zero cloud servers.
+My Keypad turns an old smartphone into a customizable, local-first desk control panel, 4-way audio/tab jog dial, Boss Key controller, and Claude Code approval deck for Windows (with macOS support) over local Wi-Fi on port 4040.
 
 ## 2. Core User Flows
-1. **Live Claude Code Approval**: Claude Code triggers `PermissionRequest` -> `hooks/claude-hook.js` POSTs to `http://127.0.0.1:4040/api/claude-hook` -> Server pushes request via WebSocket to the phone -> User taps **Allow** or **Deny** -> Server returns `hookSpecificOutput` JSON to Claude Code.
-   - *Check*: Tapping "Test Hook" on the phone triggers a simulated approval card and resolves cleanly.
-2. **OS & Media Control**: User taps a tile in the 3x3 Stream Deck grid -> Phone POSTs `/api/os/:action` -> Server runs native Windows PowerShell / macOS AppleScript bridge -> PC executes action and returns `{ ok: true }`.
-   - *Check*: Destructive actions (`kill-active`, `lock-pc`) require a two-tap confirmation on the phone.
-3. **Pomodoro & OLED Night Clock**: User runs a 25/5 focus timer on the phone, or switches to ultra-dim pure-black OLED Night Clock mode (auto-enabled 23:00-06:00, auto-wakes on incoming Claude Code requests).
-   - *Check*: Layout fits cleanly at 360px mobile width with no horizontal overflow.
+1. **Live Claude Code Approval**: Claude Code `PermissionRequest` -> `hooks/claude-hook.js` -> Server WebSocket push -> Phone wakes and displays Allow/Deny -> Returns `hookSpecificOutput` JSON.
+2. **4-Way Floating / Docked Jog Dial**: Rotate for volume (with configurable sensitivity) or Chrome tab switching; center tap for dynamic Play/Pause or assigned action; 4-way swipe (Up/Down/Left/Right) for tracks, mute, or Chrome tabs. Resizable (`110-260px`), translucent (`25-100%`), draggable in Floating mode, or collapsible into the top mini-pill.
+3. **Android-Style Resizable Grid & Button Creator**: Configurable Portrait (3-5 cols) and Landscape (4-8 cols) grid with per-tile sizes (`1x1`, `2x1`, `1x2`, `2x2`), drag-to-reorder, Top 3 Most Used auto-pinning, and custom button creation saved to `data/settings.json`.
+4. **Smart Hide Browsers (Boss Key + Decoy Mode)**: Minimizes all browser windows and optionally opens 1-2 configured decoy URLs side-by-side. Show Browsers restores all hidden browser windows.
+5. **Dual-Mode Screenshot & Voice Controls**: 1 tap captures full screen to `Pictures\Screenshots` + clipboard; quick 2 taps triggers Windows Snipping Tool (`Win+Shift+S`). One-tap Wispr Flow Record/Stop, ChatGPT Voice, Gemini, Antigravity, VS Code, Terminal, and Prev/Next Chrome Tab.
 
 ## 3. Data Ownership & Security
-- All state (pending hook requests, recent activity log) lives in PC memory.
-- Only local-network devices can reach port 4040; optional `MYKEYPAD_PIN` header/token protects mutating endpoints if set.
-- `PermissionRequest` hooks time out safely (120s) and fall back to the normal terminal prompt if the phone is disconnected.
+- Settings and layouts persist locally in `data/settings.json`.
+- Optional `MYKEYPAD_PIN` header guards mutating endpoints on shared Wi-Fi.
+- Destructive actions (`kill-active`, `lock-pc`) enforce two-tap confirmation.
 
-## 4. Presentation Defaults
-- 360px minimum mobile portrait width, pure-black (`#000000`) OLED-safe surface, single-line header (`whitespace-nowrap`).
-
-## 5. Non-Goals (v1)
-- No cloud relay or remote internet access outside local Wi-Fi.
-- No multi-user accounts or database persistence.
-- No custom macro drag-and-drop editor in UI.
+## 4. Non-Goals (v2.0)
+- No cloud relay outside local Wi-Fi.
+- No multi-user accounts.
