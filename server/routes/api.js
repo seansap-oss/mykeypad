@@ -20,7 +20,7 @@ router.get('/health', (req, res) => {
   res.json({
     ok: true,
     app: 'My Keypad',
-    version: '3.1.2',
+    version: '3.1.3',
     hostname: os.hostname(),
     platform: os.platform(),
     connectedPhones: wsHub.clientCount(),
@@ -32,7 +32,7 @@ router.get('/state', requirePinIfConfigured, async (req, res) => {
   const settings = settingsRepo.loadSettings();
   const activeWindow = await osControl.getActiveWindow();
   res.json({
-    version: '3.1.2',
+    version: '3.1.3',
     hostname: os.hostname(),
     activeWindow,
     volume: osControl.getVolume(),

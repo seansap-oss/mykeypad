@@ -162,7 +162,7 @@ export default function App() {
       const res = await fetch(toApiUrl(serverBase, '/api/settings/reset'), { method: 'POST' });
       const data = await res.json();
       if (data.settings) setSettings(data.settings);
-      showToast('Reset to v3.1.2 defaults');
+      showToast('Reset to v3.1.3 defaults');
     } catch {
       showToast('Reset failed');
     }
@@ -270,7 +270,7 @@ export default function App() {
     return (
       <div className="min-h-dvh bg-slate-950 text-slate-100 flex flex-col items-center justify-center p-6 gap-5">
         <div className="text-center space-y-1">
-          <h1 className="text-xl font-bold tracking-tight">My Keypad <span className="text-xs font-mono text-cyan-400">v3.1.2.1</span></h1>
+          <h1 className="text-xl font-bold tracking-tight">My Keypad <span className="text-xs font-mono text-cyan-400">v3.1.3.1</span></h1>
           <p className="text-xs text-slate-400">
             {searching ? 'Scanning USB & PC Hotspot (192.168.137.1)...' : 'Start My Keypad on your PC, then tap a connection below:'}
           </p>
@@ -330,7 +330,7 @@ export default function App() {
   if (!settings) {
     return (
       <div className="min-h-dvh bg-slate-950 text-slate-300 flex items-center justify-center text-sm">
-        Connecting to My Keypad v3.1.2.1...
+        Connecting to My Keypad v3.1.3.1...
       </div>
     );
   }
@@ -358,7 +358,7 @@ export default function App() {
       <header className={`sticky top-0 z-30 flex items-center justify-between gap-2 px-2.5 py-1.5 border-b backdrop-blur-md ${skin.headerClass}`}>
         <div className="flex items-center gap-2 min-w-0">
           <span className="text-sm font-bold tracking-tight whitespace-nowrap">
-            My Keypad <span className="text-[10px] font-mono opacity-65">v3.1.2.1</span>
+            My Keypad <span className="text-[10px] font-mono opacity-65">v3.1.3.1</span>
           </span>
           <span className={`hidden sm:inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium border truncate max-w-[130px] ${skin.pillClass}`}>
             Active: {activeWindow}

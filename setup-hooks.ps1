@@ -17,4 +17,4 @@ $settings["hooks"]["PermissionRequest"] = @(@{ matcher = ""; hooks = @(@{ type =
 $settings["hooks"]["Stop"] = @(@{ matcher = ""; hooks = @(@{ type = "command"; command = "node `"$hookScript`" stop" }) })
 
 $settings | ConvertTo-Json -Depth 10 | Set-Content -Path $settingsPath -Encoding UTF8
-Write-Host "My Keypad v3.1.2.1 hooks installed into $settingsPath" -ForegroundColor Green
+Write-Host "My Keypad v3.1.3.1 hooks installed into $settingsPath" -ForegroundColor Green
