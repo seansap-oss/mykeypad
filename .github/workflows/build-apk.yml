@@ -12,16 +12,19 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Setup Node.js
+      - name: Setup Node.js 22
         uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '22'
 
-      - name: Setup Java 17
+      - name: Setup Java 21
         uses: actions/setup-java@v4
         with:
           distribution: 'temurin'
-          java-version: '17'
+          java-version: '21'
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
 
       - name: Install & Build Web Assets
         run: |
@@ -31,26 +34,19 @@ jobs:
 
       - name: Initialize Capacitor Android Project
         run: |
-          npm install @capacitor/core @capacitor/cli @capacitor/android
+          npm install @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6
           npx cap add android
-          python3 - << 'EOF'
-          from pathlib import Path
-          manifest = Path("android/app/src/main/AndroidManifest.xml")
-          txt = manifest.read_text()
-          if 'android:usesCleartextTraffic="true"' not in txt:
-              txt = txt.replace("<application", '<application android:usesCleartextTraffic="true"', 1)
-          manifest.write_text(txt)
-          EOF
+          node -e "const fs=require('fs'); const p='android/app/src/main/AndroidManifest.xml'; let s=fs.readFileSync(p,'utf8'); if(!s.includes('usesCleartextTraffic')) s=s.replace('<application','<application android:usesCleartextTraffic=\"true\"'); fs.writeFileSync(p,s);"
           npx cap sync android
 
       - name: Build Debug APK
         run: |
           cd android
           chmod +x gradlew
-          ./gradlew assembleDebug
+          ./gradlew assembleDebug --no-daemon
 
-      - name: Upload MyKeypad-v3.1.0.apk Artifact
+      - name: Upload MyKeypad-v3.1.1.apk Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: MyKeypad-v3.1.0-apk
+          name: MyKeypad-v3.1.1-apk
           path: android/app/build/outputs/apk/debug/app-debug.apk

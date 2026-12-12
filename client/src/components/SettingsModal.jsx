@@ -158,7 +158,7 @@ export default function SettingsModal({ settings, onSave, onReset, onTestHook, o
       <div className="w-full max-w-2xl max-h-[92dvh] bg-slate-950 text-slate-100 border border-slate-800 rounded-2xl flex flex-col overflow-hidden shadow-2xl">
         <div className="flex items-center justify-between px-4 py-3 border-b border-slate-800">
           <div>
-            <h2 className="text-sm font-bold tracking-tight">My Keypad v3.1.0 — Settings Studio</h2>
+            <h2 className="text-sm font-bold tracking-tight">My Keypad v3.1.1.1 — Settings Studio</h2>
             <p className="text-[11px] text-slate-400">Non-destructive versions • Auto-saves to PC</p>
           </div>
           <button type="button" onClick={onClose} className="p-2 rounded-xl bg-slate-900 border border-slate-800">
@@ -249,7 +249,7 @@ export default function SettingsModal({ settings, onSave, onReset, onTestHook, o
               <form onSubmit={saveCurrentSnapshot} className="bg-slate-900/70 p-3 rounded-2xl border border-slate-800 flex gap-2">
                 <input
                   type="text"
-                  placeholder="Save current mix as new version (e.g. v3.1 Work)"
+                  placeholder="Save current mix as new version (e.g. v3.1.1 Work)"
                   value={snapshotName}
                   onChange={(e) => setSnapshotName(e.target.value)}
                   className="flex-1 bg-black border border-slate-800 rounded-xl px-3 py-2"
