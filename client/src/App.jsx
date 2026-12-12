@@ -14,11 +14,23 @@ import {
   Plus,
   Move,
   Flame,
+  RefreshCw,
+  Usb,
+  Radio,
 } from 'lucide-react';
 import { APP_SKINS, getTileClasses } from './skins';
 import BrandIcon from './components/BrandIcon';
 import JogDial from './components/JogDial';
 import SettingsModal from './components/SettingsModal';
+import {
+  discoverServerBase,
+  getSavedServerUrl,
+  isEmbeddedApp,
+  PRESET_URLS,
+  setSavedServerUrl,
+  toApiUrl,
+  toWsUrl,
+} from './utils/serverBridge';
 
 const SIZE_CLASSES = {
   '1x1': 'col-span-1 row-span-1',
@@ -28,6 +40,10 @@ const SIZE_CLASSES = {
 };
 
 export default function App() {
+  const [serverBase, setServerBase] = useState(() => (isEmbeddedApp() ? null : ''));
+  const [searching, setSearching] = useState(() => isEmbeddedApp());
+  const [manualUrl, setManualUrl] = useState(() => getSavedServerUrl() || 'http://192.168.137.1:4040');
+
   const [wsConnected, setWsConnected] = useState(false);
   const [activeWindow, setActiveWindow] = useState('PC');
   const [volume, setVolume] = useState(68);
@@ -51,14 +67,29 @@ export default function App() {
     return () => window.removeEventListener('resize', onResize);
   }, []);
 
+  async function scanForPc(overrideUrl = null) {
+    setSearching(true);
+    if (overrideUrl) setSavedServerUrl(overrideUrl);
+    const found = await discoverServerBase();
+    setServerBase(found);
+    setSearching(false);
+  }
+
   useEffect(() => {
+    if (isEmbeddedApp()) {
+      scanForPc();
+    }
+  }, []);
+
+  useEffect(() => {
+    if (serverBase === null) return;
     let ws;
     let reconnectTimer;
     let alive = true;
 
     async function loadState() {
       try {
-        const res = await fetch('/api/state');
+        const res = await fetch(toApiUrl(serverBase, '/api/state'));
         if (!res.ok) return;
         const data = await res.json();
         if (!alive) return;
@@ -72,8 +103,7 @@ export default function App() {
     }
 
     function connectWs() {
-      const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-      ws = new WebSocket(`${proto}//${window.location.host}/ws`);
+      ws = new WebSocket(toWsUrl(serverBase));
       ws.onopen = () => {
         if (!alive) return;
         setWsConnected(true);
@@ -107,7 +137,7 @@ export default function App() {
 
     connectWs();
     return () => { alive = false; clearTimeout(reconnectTimer); if (ws) ws.close(); };
-  }, []);
+  }, [serverBase]);
 
   function showToast(msg) {
     setToast(msg);
@@ -117,7 +147,7 @@ export default function App() {
   async function saveSettings(nextSettings) {
     setSettings(nextSettings);
     try {
-      await fetch('/api/settings', {
+      await fetch(toApiUrl(serverBase, '/api/settings'), {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(nextSettings),
@@ -129,10 +159,10 @@ export default function App() {
 
   async function resetSettings() {
     try {
-      const res = await fetch('/api/settings/reset', { method: 'POST' });
+      const res = await fetch(toApiUrl(serverBase, '/api/settings/reset'), { method: 'POST' });
       const data = await res.json();
       if (data.settings) setSettings(data.settings);
-      showToast('Reset to v3.0 defaults');
+      showToast('Reset to v3.1 defaults');
     } catch {
       showToast('Reset failed');
     }
@@ -143,7 +173,7 @@ export default function App() {
     if (navigator.vibrate) navigator.vibrate(8);
     clearTimeout(volThrottleRef.current);
     volThrottleRef.current = setTimeout(() => {
-      fetch('/api/os/volume', {
+      fetch(toApiUrl(serverBase, '/api/os/volume'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ volume: nextVol }),
@@ -178,7 +208,7 @@ export default function App() {
     if (navigator.vibrate) navigator.vibrate(20);
 
     try {
-      const res = await fetch('/api/os/action', {
+      const res = await fetch(toApiUrl(serverBase, '/api/os/action'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ buttonId, actionType, actionValue }),
@@ -193,7 +223,7 @@ export default function App() {
   async function sendClaudeDecision(id, decision) {
     setPendingList((prev) => prev.filter((x) => x.id !== id));
     try {
-      await fetch('/api/claude-decide', {
+      await fetch(toApiUrl(serverBase, '/api/claude-decide'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ id, decision }),
@@ -235,10 +265,72 @@ export default function App() {
     return [...settings.buttons].sort((a, b) => (counts[b.id] || 0) - (counts[a.id] || 0)).slice(0, 3);
   }, [settings]);
 
+  // Android APK Connection Screen when PC server isn't found yet
+  if (serverBase === null) {
+    return (
+      <div className="min-h-dvh bg-slate-950 text-slate-100 flex flex-col items-center justify-center p-6 gap-5">
+        <div className="text-center space-y-1">
+          <h1 className="text-xl font-bold tracking-tight">My Keypad <span className="text-xs font-mono text-cyan-400">v3.1.0</span></h1>
+          <p className="text-xs text-slate-400">
+            {searching ? 'Scanning USB & PC Hotspot (192.168.137.1)...' : 'Start My Keypad on your PC, then tap a connection below:'}
+          </p>
+        </div>
+
+        <div className="w-full max-w-sm space-y-2.5">
+          {PRESET_URLS.map((preset) => (
+            <button
+              key={preset.id}
+              type="button"
+              onClick={() => scanForPc(preset.url)}
+              className="w-full p-3.5 rounded-2xl bg-slate-900 border border-slate-800 flex items-center justify-between text-left active:scale-95"
+            >
+              <div className="flex items-center gap-3">
+                {preset.id === 'usb' ? <Usb className="w-5 h-5 text-cyan-400" /> : <Radio className="w-5 h-5 text-emerald-400" />}
+                <div>
+                  <div className="text-sm font-semibold">{preset.label}</div>
+                  <div className="text-[11px] font-mono text-slate-400">{preset.url}</div>
+                </div>
+              </div>
+              <span className="text-xs text-cyan-400 font-semibold">Connect</span>
+            </button>
+          ))}
+
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              scanForPc(manualUrl);
+            }}
+            className="flex gap-2 pt-2"
+          >
+            <input
+              type="url"
+              value={manualUrl}
+              onChange={(e) => setManualUrl(e.target.value)}
+              placeholder="http://192.168.1.x:4040"
+              className="flex-1 bg-black border border-slate-800 rounded-xl px-3 py-2.5 text-xs font-mono"
+            />
+            <button type="submit" className="px-4 py-2.5 rounded-xl bg-cyan-500 text-black font-bold text-xs">
+              Go
+            </button>
+          </form>
+
+          <button
+            type="button"
+            onClick={() => scanForPc()}
+            className="w-full py-2.5 rounded-xl bg-slate-900/60 border border-slate-800 text-xs text-slate-300 flex items-center justify-center gap-2"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${searching ? 'animate-spin' : ''}`} />
+            Auto-Scan Again
+          </button>
+        </div>
+      </div>
+    );
+  }
+
   if (!settings) {
     return (
       <div className="min-h-dvh bg-slate-950 text-slate-300 flex items-center justify-center text-sm">
-        Connecting to My Keypad v3.0.0...
+        Connecting to My Keypad v3.1.0...
       </div>
     );
   }
@@ -266,7 +358,7 @@ export default function App() {
       <header className={`sticky top-0 z-30 flex items-center justify-between gap-2 px-2.5 py-1.5 border-b backdrop-blur-md ${skin.headerClass}`}>
         <div className="flex items-center gap-2 min-w-0">
           <span className="text-sm font-bold tracking-tight whitespace-nowrap">
-            My Keypad <span className="text-[10px] font-mono opacity-65">v3.0.0</span>
+            My Keypad <span className="text-[10px] font-mono opacity-65">v3.1.0</span>
           </span>
           <span className={`hidden sm:inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium border truncate max-w-[130px] ${skin.pillClass}`}>
             Active: {activeWindow}
@@ -405,7 +497,6 @@ export default function App() {
                   isRec ? 'ring-2 ring-rose-400 animate-pulse' : ''
                 } ${editMode ? 'ring-2 ring-amber-400/80' : ''}`}
               >
-                {/* APP or Chrome Letter Avatar Badge */}
                 {b.badge && !editMode && (
                   <span
                     className={`absolute top-1.5 right-1.5 flex items-center justify-center font-bold border ${
@@ -460,7 +551,7 @@ export default function App() {
           settings={settings}
           onSave={saveSettings}
           onReset={resetSettings}
-          onTestHook={() => fetch('/api/claude-test', { method: 'POST' }).catch(() => {})}
+          onTestHook={() => fetch(toApiUrl(serverBase, '/api/claude-test'), { method: 'POST' }).catch(() => {})}
           onClose={() => setShowSettings(false)}
         />
       )}

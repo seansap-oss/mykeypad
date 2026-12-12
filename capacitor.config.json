@@ -1,0 +1,9 @@
+{
+  "appId": "com.seansap.mykeypad",
+  "appName": "My Keypad",
+  "webDir": "client/dist",
+  "server": {
+    "androidScheme": "http",
+    "cleartext": true
+  }
+}
