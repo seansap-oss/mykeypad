@@ -16,9 +16,75 @@ import {
   Sparkles,
   Zap,
   VolumeX,
+  Calculator,
+  FolderOpen,
+  Search,
+  Settings,
+  ShieldCheck,
+  AlertTriangle,
+  Code2,
 } from 'lucide-react';
 
 export default function BrandIcon({ name, className = 'w-7 h-7', isPlaying = false }) {
+  if (name === 'claude') {
+    return (
+      <svg viewBox="0 0 32 32" fill="none" className={className}>
+        <g stroke="#F59E0B" strokeWidth="2.4" strokeLinecap="round">
+          <line x1="16" y1="3" x2="16" y2="29" />
+          <line x1="3" y1="16" x2="29" y2="16" />
+          <line x1="6.8" y1="6.8" x2="25.2" y2="25.2" />
+          <line x1="25.2" y1="6.8" x2="6.8" y2="25.2" />
+        </g>
+        <circle cx="16" cy="16" r="3.5" fill="#FDE68A" />
+      </svg>
+    );
+  }
+  if (name === 'youtube') {
+    return (
+      <svg viewBox="0 0 32 32" className={className}>
+        <rect x="2" y="6" width="28" height="20" rx="6" fill="#EF4444" />
+        <polygon points="13,11 22,16 13,21" fill="#FFFFFF" />
+      </svg>
+    );
+  }
+  if (name === 'spotify') {
+    return (
+      <svg viewBox="0 0 32 32" className={className}>
+        <circle cx="16" cy="16" r="14" fill="#22C55E" />
+        <path d="M9.5 12.8c4.4-1.3 9.3-1 13.2 1.1" stroke="#052E16" strokeWidth="2.2" strokeLinecap="round" fill="none" />
+        <path d="M10.8 16.8c3.6-1 7.6-.8 10.8 1" stroke="#052E16" strokeWidth="2" strokeLinecap="round" fill="none" />
+        <path d="M12 20.6c2.8-.7 5.9-.5 8.5.8" stroke="#052E16" strokeWidth="1.8" strokeLinecap="round" fill="none" />
+      </svg>
+    );
+  }
+  if (name === 'whatsapp' || name === 'whatsapp-business') {
+    return (
+      <svg viewBox="0 0 32 32" className={className}>
+        <circle cx="16" cy="15.5" r="12.5" fill={name === 'whatsapp-business' ? '#0D9488' : '#22C55E'} />
+        <path d="M7.5 25.5L9 20.5L13 24L7.5 25.5Z" fill={name === 'whatsapp-business' ? '#0D9488' : '#22C55E'} />
+        {name === 'whatsapp-business' ? (
+          <text x="16" y="20.5" textAnchor="middle" fill="#FFFFFF" fontSize="14" fontWeight="800" fontFamily="sans-serif">B</text>
+        ) : (
+          <path d="M12.2 11.2c.4-.4 1-.4 1.4.1l1 1.4c.3.4.2 1-.1 1.3l-.7.6c.7 1.3 1.7 2.3 3 3l.6-.7c.3-.3.9-.4 1.3-.1l1.4 1c.5.4.5 1 .1 1.4l-.8.8c-.9.9-2.3 1.1-3.5.5-2.8-1.4-5-3.6-6.4-6.4-.6-1.2-.4-2.6.5-3.5l.8-.8Z" fill="#FFFFFF" />
+        )}
+      </svg>
+    );
+  }
+  if (name === 'photoshop') {
+    return (
+      <div className="w-7 h-7 rounded-lg bg-[#001E36] border border-[#31A8FF] flex items-center justify-center text-[12px] font-extrabold text-[#31A8FF]">
+        Ps
+      </div>
+    );
+  }
+  if (name === 'opencode') return <Code2 className={`${className} text-cyan-300`} />;
+  if (name === 'calculator') return <Calculator className={`${className} text-indigo-300`} />;
+  if (name === 'explorer') return <FolderOpen className={`${className} text-amber-300`} />;
+  if (name === 'win-search') return <Search className={`${className} text-cyan-300`} />;
+  if (name === 'win-settings') return <Settings className={`${className} text-violet-300`} />;
+  if (name === 'boss-key') return <AlertTriangle className={`${className} text-rose-400`} />;
+  if (name === 'approve') return <ShieldCheck className={`${className} text-emerald-400`} />;
+
   if (name === 'gemini') {
     return (
       <svg viewBox="0 0 32 32" className={className}>
@@ -115,7 +181,7 @@ export default function BrandIcon({ name, className = 'w-7 h-7', isPlaying = fal
   }
   if (name === 'escape') {
     return (
-      <div className="w-8 h-8 rounded-lg bg-gradient-to-b from-slate-600 to-slate-800 border border-slate-400/50 shadow-inner flex items-center justify-center text-[11px] font-bold text-white tracking-tight">
+      <div className="w-7 h-7 rounded-lg bg-gradient-to-b from-slate-600 to-slate-800 border border-slate-400/50 shadow-inner flex items-center justify-center text-[10px] font-bold text-white tracking-tight">
         Esc
       </div>
     );

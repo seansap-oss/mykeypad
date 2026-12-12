@@ -2,7 +2,7 @@ $ErrorActionPreference = "Stop"
 Set-Location $PSScriptRoot
 
 if (-not (Test-Path "node_modules") -or -not (Test-Path "client\dist")) {
-  Write-Host "Installing dependencies and building My Keypad v3.1.3 PWA..." -ForegroundColor Cyan
+  Write-Host "Installing dependencies and building My Keypad v3.2.0 UI..." -ForegroundColor Cyan
   npm run setup
 }
 
@@ -11,7 +11,7 @@ $fw = Get-NetFirewallRule -DisplayName "My Keypad 4040" -ErrorAction SilentlyCon
 if (-not $fw) {
   Write-Host "Opening Windows Firewall port 4040 (click Yes if UAC asks)..." -ForegroundColor Yellow
   try {
-    Start-Process powershell.exe -Verb RunAs -Wait -ArgumentList "-NoProfile -Command New-NetFirewallRule -DisplayName 'My Keypad 4040' -Direction Inbound -Protocol TCP -LocalPort 4040 -Action Allow"
+    Start-Process powershell.exe -Verb RunAs -Wait -ArgumentList "-NoProfile -Command New-NetFirewallRule -DisplayName 'My Keypad 4040' -Direction Inbound -Protocol TCP -LocalPort 4040 -Profile Any -Action Allow"
   } catch {
     Write-Host "Skipped firewall prompt - you can still connect via USB." -ForegroundColor DarkGray
   }
@@ -22,5 +22,5 @@ if (Get-Command adb -ErrorAction SilentlyContinue) {
   adb reverse tcp:4040 tcp:4040 2>$null | Out-Null
 }
 
-Write-Host "Starting My Keypad v3.1.3 on port 4040..." -ForegroundColor Green
+Write-Host "Starting My Keypad v3.2.0 on port 4040..." -ForegroundColor Green
 npm start

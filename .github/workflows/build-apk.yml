@@ -29,11 +29,66 @@ jobs:
           npm --prefix client install
           npm --prefix client run build
 
-      - name: Initialize Capacitor 6 Android Project
+      - name: Initialize Capacitor 6 Android Project (Edge-to-Edge Immersive Fullscreen)
         run: |
           npm install @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6
           npx cap add android
-          node -e "const fs=require('fs'); const p='android/app/src/main/AndroidManifest.xml'; let s=fs.readFileSync(p,'utf8'); if(!s.includes('usesCleartextTraffic')) s=s.replace('<application','<application android:usesCleartextTraffic=\"true\"'); fs.writeFileSync(p,s);"
+          node -e '
+            const fs = require("fs");
+            // 1. Allow cleartext local HTTP (localhost / 192.168.x.x)
+            const manifestPath = "android/app/src/main/AndroidManifest.xml";
+            let m = fs.readFileSync(manifestPath, "utf8");
+            if (!m.includes("usesCleartextTraffic")) {
+              m = m.replace("<application", "<application android:usesCleartextTraffic=\"true\"");
+            }
+            fs.writeFileSync(manifestPath, m);
+
+            // 2. Enable shortEdges display cutout + fullscreen in MainActivity.java
+            const javaPath = "android/app/src/main/java/com/seansap/mykeypad/MainActivity.java";
+            const mainJava = `package com.seansap.mykeypad;
+
+import android.os.Build;
+import android.os.Bundle;
+import android.view.View;
+import android.view.WindowManager;
+import com.getcapacitor.BridgeActivity;
+
+public class MainActivity extends BridgeActivity {
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            WindowManager.LayoutParams lp = getWindow().getAttributes();
+            lp.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+            getWindow().setAttributes(lp);
+        }
+        hideSystemUI();
+    }
+
+    @Override
+    public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        if (hasFocus) {
+            hideSystemUI();
+        }
+    }
+
+    private void hideSystemUI() {
+        View decorView = getWindow().getDecorView();
+        decorView.setSystemUiVisibility(
+            View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+            | View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+            | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+            | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+            | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+            | View.SYSTEM_UI_FLAG_FULLSCREEN
+        );
+    }
+}
+`;
+            fs.writeFileSync(javaPath, mainJava);
+          '
           npx cap sync android
 
       - name: Build Debug APK
@@ -42,8 +97,8 @@ jobs:
           chmod +x gradlew
           ./gradlew assembleDebug --no-daemon
 
-      - name: Upload MyKeypad-v3.1.2.apk Artifact
+      - name: Upload MyKeypad-v3.2.0.apk Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: MyKeypad-v3.1.2-apk
+          name: MyKeypad-v3.2.0-apk
           path: android/app/build/outputs/apk/debug/app-debug.apk

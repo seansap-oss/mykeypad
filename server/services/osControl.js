@@ -5,6 +5,7 @@ const settingsRepo = require('../repos/settingsRepo');
 const PLATFORM = os.platform();
 let currentVolume = 68;
 let lastActiveApp = 'Desktop';
+let lastPrivacy = { micActive: false, micApp: '', camActive: false, camApp: '' };
 
 const WIN_VK = {
   'media-play-pause': 0xB3,
@@ -14,6 +15,15 @@ const WIN_VK = {
   'volume-down': 0xAE,
   'volume-up': 0xAF,
   'key-escape': 0x1B,
+  'key-enter': 0x0D,
+  'key-left': 0x25,
+  'key-up': 0x26,
+  'key-right': 0x27,
+  'key-down': 0x28,
+  'seek-back-5': 0x25,
+  'seek-fwd-5': 0x27,
+  'seek-back-10': 0x4A, // J key on YouTube (-10s)
+  'seek-fwd-10': 0x4C,  // L key on YouTube (+10s)
 };
 
 function runPowerShell(script, timeout = 9000) {
@@ -39,12 +49,16 @@ function runAppleScript(script, timeout = 8000) {
   });
 }
 
-function winVirtualKeyScript(vkCode) {
+function winVirtualKeyScript(vkCode, repeat = 1) {
+  const count = Math.max(1, Math.min(8, Number(repeat) || 1));
   return `
 $sig = '[DllImport("user32.dll")] public static extern void keybd_event(byte bVk, byte bScan, uint dwFlags, UIntPtr dwExtraInfo);'
 $k = Add-Type -MemberDefinition $sig -Name 'Win32Key' -Namespace 'MyKeypad' -PassThru
-$k::keybd_event(${vkCode}, 0, 0, [UIntPtr]::Zero)
-$k::keybd_event(${vkCode}, 0, 2, [UIntPtr]::Zero)
+for ($i = 0; $i -lt ${count}; $i++) {
+  $k::keybd_event(${vkCode}, 0, 0, [UIntPtr]::Zero)
+  $k::keybd_event(${vkCode}, 0, 2, [UIntPtr]::Zero)
+  if (${count} -gt 1) { Start-Sleep -Milliseconds 35 }
+}
 `;
 }
 
@@ -97,6 +111,9 @@ if ($pidOut -gt 0) {
           explorer: 'Explorer',
           Antigravity: 'Antigravity',
           ChatGPT: 'Codex',
+          WhatsApp: 'WhatsApp',
+          Spotify: 'Spotify',
+          Photoshop: 'Photoshop',
         };
         lastActiveApp = prettyMap[name] || name;
       }
@@ -111,6 +128,54 @@ if ($pidOut -gt 0) {
     return lastActiveApp;
   }
   return lastActiveApp;
+}
+
+async function getPrivacyStatus() {
+  if (PLATFORM !== 'win32') return lastPrivacy;
+  try {
+    const script = `
+function Check-Cap($cap) {
+  $base = "HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\CapabilityAccessManager\\ConsentStore\\$cap"
+  if (-not (Test-Path $base)) { return "" }
+  $active = @()
+  Get-ChildItem $base -ErrorAction SilentlyContinue | ForEach-Object {
+    if ($_.PSChildName -eq 'NonPackaged') {
+      Get-ChildItem $_.PSPath -ErrorAction SilentlyContinue | ForEach-Object {
+        $p = Get-ItemProperty $_.PSPath -ErrorAction SilentlyContinue
+        if ($p -and $p.LastUsedTimeStart -gt 0 -and $p.LastUsedTimeStop -eq 0) {
+          $leaf = ($_.PSChildName -split '#')[-1]
+          $active += $leaf
+        }
+      }
+    } else {
+      $p = Get-ItemProperty $_.PSPath -ErrorAction SilentlyContinue
+      if ($p -and $p.LastUsedTimeStart -gt 0 -and $p.LastUsedTimeStop -eq 0) {
+        $active += $_.PSChildName
+      }
+    }
+  }
+  return ($active | Select-Object -First 1)
+}
+$m = Check-Cap "microphone"
+$c = Check-Cap "webcam"
+Write-Output ("$m|$c")
+`;
+    const out = await runPowerShell(script, 2500);
+    const [micApp = '', camApp = ''] = (out || '|').split('|');
+    lastPrivacy = {
+      micActive: Boolean(micApp.trim()),
+      micApp: micApp.trim(),
+      camActive: Boolean(camApp.trim()),
+      camApp: camApp.trim(),
+    };
+  } catch {
+    // Keep last known state on transient timeout
+  }
+  return lastPrivacy;
+}
+
+function getLastPrivacy() {
+  return lastPrivacy;
 }
 
 async function setVolume(targetPercent) {
@@ -148,7 +213,25 @@ async function executeBuiltinAction(action) {
       await runPowerShell(winVirtualKeyScript(WIN_VK[action]));
       if (action === 'volume-up') currentVolume = Math.min(100, currentVolume + 4);
       if (action === 'volume-down') currentVolume = Math.max(0, currentVolume - 4);
-      return { action, ok: true, volume: currentVolume, detail: action === 'key-escape' ? 'Pressed Esc' : `Sent ${action}` };
+      const labelMap = {
+        'key-escape': 'Pressed Esc',
+        'key-enter': 'Pressed Enter / Approve',
+        'seek-back-5': 'Rewind -5s',
+        'seek-fwd-5': 'Forward +5s',
+        'seek-back-10': 'Rewind -10s',
+        'seek-fwd-10': 'Forward +10s',
+      };
+      return { action, ok: true, volume: currentVolume, detail: labelMap[action] || `Sent ${action}` };
+    }
+
+    if (action === 'seek-back-7') {
+      await runPowerShell(winVirtualKeyScript(0x25, 2));
+      return { action, ok: true, detail: 'Rewind -7s / fast' };
+    }
+
+    if (action === 'seek-fwd-7') {
+      await runPowerShell(winVirtualKeyScript(0x27, 2));
+      return { action, ok: true, detail: 'Forward +7s / fast' };
     }
 
     if (action === 'tab-next') {
@@ -159,6 +242,104 @@ async function executeBuiltinAction(action) {
     if (action === 'tab-prev') {
       await runPowerShell(winComboScript([0x11, 0x10, 0x09]));
       return { action, ok: true, detail: 'Previous browser tab' };
+    }
+
+    if (action === 'chrome-close-tab') {
+      await runPowerShell(winComboScript([0x11, 0x57]));
+      return { action, ok: true, detail: 'Closed Chrome tab' };
+    }
+
+    if (action === 'chrome-reopen-tab') {
+      await runPowerShell(winComboScript([0x11, 0x10, 0x54]));
+      return { action, ok: true, detail: 'Reopened closed tab' };
+    }
+
+    if (action === 'win-search') {
+      await runPowerShell(winComboScript([0x5B, 0x53]));
+      return { action, ok: true, detail: 'Opened Windows Search' };
+    }
+
+    if (action === 'win-settings') {
+      await runPowerShell('Start-Process "ms-settings:"');
+      return { action, ok: true, detail: 'Opened Windows Settings' };
+    }
+
+    if (action === 'app-calculator') {
+      await runPowerShell('Start-Process "calc.exe"');
+      return { action, ok: true, detail: 'Opened Calculator' };
+    }
+
+    if (action === 'app-explorer') {
+      await runPowerShell('Start-Process "explorer.exe"');
+      return { action, ok: true, detail: 'Opened File Explorer' };
+    }
+
+    if (action === 'app-youtube') {
+      await runPowerShell('Start-Process "https://www.youtube.com"');
+      return { action, ok: true, detail: 'Opened YouTube' };
+    }
+
+    if (action === 'app-spotify') {
+      const script = `
+$p = Get-Process -Name Spotify -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne 0 } | Select-Object -First 1
+if ($p) {
+  Add-Type -TypeDefinition 'using System; using System.Runtime.InteropServices; public class SpF { [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h); }'
+  [SpF]::SetForegroundWindow($p.MainWindowHandle) | Out-Null
+} else {
+  Start-Process "spotify:" -ErrorAction SilentlyContinue
+  if (-not $?) { Start-Process "https://open.spotify.com" }
+}
+`;
+      await runPowerShell(script);
+      return { action, ok: true, detail: 'Opened Spotify' };
+    }
+
+    if (action === 'app-whatsapp') {
+      const script = `
+Start-Process "whatsapp:" -ErrorAction SilentlyContinue
+if (-not $?) { Start-Process "https://web.whatsapp.com" }
+`;
+      await runPowerShell(script);
+      return { action, ok: true, detail: 'Opened WhatsApp' };
+    }
+
+    if (action === 'app-whatsapp-business') {
+      const script = `
+$chrome = "$env:ProgramFiles\\Google\\Chrome\\Application\\chrome.exe"
+if (-not (Test-Path $chrome)) { $chrome = "$env:LOCALAPPDATA\\Google\\Chrome\\Application\\chrome.exe" }
+if (Test-Path $chrome) {
+  Start-Process $chrome -ArgumentList "--profile-directory=Profile 1", "--app=https://web.whatsapp.com"
+} else {
+  Start-Process "https://web.whatsapp.com"
+}
+`;
+      await runPowerShell(script);
+      return { action, ok: true, detail: 'Opened WhatsApp Business' };
+    }
+
+    if (action === 'app-photoshop') {
+      const script = `
+$p = Get-Process | Where-Object { $_.ProcessName -like '*Photoshop*' -and $_.MainWindowHandle -ne 0 } | Select-Object -First 1
+if ($p) {
+  Add-Type -TypeDefinition 'using System; using System.Runtime.InteropServices; public class PsF { [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h); }'
+  [PsF]::SetForegroundWindow($p.MainWindowHandle) | Out-Null
+} else {
+  $exe = Get-ChildItem "$env:ProgramFiles\\Adobe" -Filter "Photoshop.exe" -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
+  if ($exe) { Start-Process $exe.FullName } else { Start-Process "photoshop" -ErrorAction SilentlyContinue }
+}
+`;
+      await runPowerShell(script);
+      return { action, ok: true, detail: 'Opened Photoshop' };
+    }
+
+    if (action === 'app-opencode') {
+      await runPowerShell('Start-Process wt.exe -ArgumentList "opencode" -ErrorAction SilentlyContinue; if (-not $?) { Start-Process powershell.exe -ArgumentList "-NoExit","-Command","opencode" }');
+      return { action, ok: true, detail: 'Opened OpenCode' };
+    }
+
+    if (action === 'antigravity-approve') {
+      await runPowerShell(winComboScript([0x12, 0x0D])); // Alt+Enter / fallback Enter
+      return { action, ok: true, detail: 'Sent Antigravity Approve' };
     }
 
     if (action === 'screenshot-full') {
@@ -197,9 +378,12 @@ using System.Runtime.InteropServices;
 public class WinBoss {
   [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
   [DllImport("user32.dll")] public static extern bool MoveWindow(IntPtr hWnd, int X, int Y, int nWidth, int nHeight, bool bRepaint);
+  [DllImport("user32.dll")] public static extern void keybd_event(byte bVk, byte bScan, uint dwFlags, UIntPtr dwExtraInfo);
 }
 "@
 Add-Type -AssemblyName System.Windows.Forms
+[WinBoss]::keybd_event(0xAD, 0, 0, [UIntPtr]::Zero)
+[WinBoss]::keybd_event(0xAD, 0, 2, [UIntPtr]::Zero)
 $browsers = @('chrome', 'msedge', 'brave', 'firefox', 'opera')
 Get-Process | Where-Object { $browsers -contains $_.ProcessName -and $_.MainWindowHandle -ne 0 } | ForEach-Object {
   [WinBoss]::ShowWindow($_.MainWindowHandle, 6) | Out-Null
@@ -222,13 +406,13 @@ if ($urls.Count -eq 1) {
   if ($p1 -and $p1.MainWindowHandle -ne 0) { [WinBoss]::MoveWindow($p1.MainWindowHandle, $wa.X, $wa.Y, $halfW, $wa.Height, $true) | Out-Null }
   if ($p2 -and $p2.MainWindowHandle -ne 0) { [WinBoss]::MoveWindow($p2.MainWindowHandle, $wa.X + $halfW, $wa.Y, $halfW, $wa.Height, $true) | Out-Null }
 }
-Write-Output "Browsers hidden & decoy opened"
+Write-Output "Boss Key: Muted, hidden & decoys opened"
 `
-    : 'Write-Output "All browsers minimized"'
+    : 'Write-Output "Boss Key: Muted & browsers minimized"'
 }
 `;
       const out = await runPowerShell(script, 12000);
-      return { action, ok: true, detail: out || 'Browsers hidden' };
+      return { action, ok: true, detail: out || 'Boss Key triggered' };
     }
 
     if (action === 'show-browsers') {
@@ -271,8 +455,8 @@ Write-Output "Browsers restored"
 
     if (action === 'app-gemini-app') {
       const script = `
-$chrome = "$env:ProgramFiles\Google\Chrome\Application\chrome.exe"
-if (-not (Test-Path $chrome)) { $chrome = "$env:LOCALAPPDATA\Google\Chrome\Application\chrome.exe" }
+$chrome = "$env:ProgramFiles\\Google\\Chrome\\Application\\chrome.exe"
+if (-not (Test-Path $chrome)) { $chrome = "$env:LOCALAPPDATA\\Google\\Chrome\\Application\\chrome.exe" }
 if (Test-Path $chrome) {
   Start-Process $chrome -ArgumentList "--app=https://gemini.google.com/app"
 } else {
@@ -295,7 +479,7 @@ if ($p -and $p.MainWindowHandle -ne 0) {
   Add-Type -TypeDefinition 'using System; using System.Runtime.InteropServices; public class CdxF { [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h); }'
   [CdxF]::SetForegroundWindow($p.MainWindowHandle) | Out-Null
 } else {
-  Start-Process "shell:AppsFolder\OpenAI.ChatGPT-Desktop_2p2nqsd0c76g0!ChatGPT" -ErrorAction SilentlyContinue
+  Start-Process "shell:AppsFolder\\OpenAI.ChatGPT-Desktop_2p2nqsd0c76g0!ChatGPT" -ErrorAction SilentlyContinue
   if (-not $?) {
     Start-Process "chrome.exe" -ArgumentList "--app=https://chatgpt.com/" -ErrorAction SilentlyContinue
   }
@@ -316,7 +500,7 @@ if ($p -and $p.MainWindowHandle -ne 0) {
     }
 
     if (action === 'app-vscode') {
-      await runPowerShell('Start-Process "code" -ErrorAction SilentlyContinue; if (-not $?) { Start-Process "$env:LOCALAPPDATA\Programs\Microsoft VS Code\Code.exe" -ErrorAction SilentlyContinue }');
+      await runPowerShell('Start-Process "code" -ErrorAction SilentlyContinue; if (-not $?) { Start-Process "$env:LOCALAPPDATA\\Programs\\Microsoft VS Code\\Code.exe" -ErrorAction SilentlyContinue }');
       return { action, ok: true, detail: 'Opened VS Code' };
     }
 
@@ -384,8 +568,8 @@ async function executeCustomAction({ actionType, actionValue }) {
     const profileDir = escapePsSingle(String(actionValue || 'Default').trim());
     if (PLATFORM === 'win32') {
       const script = `
-$chrome = "$env:ProgramFiles\Google\Chrome\Application\chrome.exe"
-if (-not (Test-Path $chrome)) { $chrome = "$env:LOCALAPPDATA\Google\Chrome\Application\chrome.exe" }
+$chrome = "$env:ProgramFiles\\Google\\Chrome\\Application\\chrome.exe"
+if (-not (Test-Path $chrome)) { $chrome = "$env:LOCALAPPDATA\\Google\\Chrome\\Application\\chrome.exe" }
 if (Test-Path $chrome) {
   Start-Process $chrome -ArgumentList "--profile-directory=${profileDir}"
 } else {
@@ -428,4 +612,6 @@ module.exports = {
   setVolume,
   getVolume,
   getActiveWindow,
+  getPrivacyStatus,
+  getLastPrivacy,
 };

@@ -1,0 +1,21 @@
+{
+  "manifest_version": 3,
+  "name": "My Keypad Media Sync (Local)",
+  "version": "3.2.0",
+  "description": "100% local bridge syncing YouTube and WhatsApp Web video/audio timeline with your My Keypad phone controller on localhost:4040.",
+  "host_permissions": [
+    "http://127.0.0.1:4040/*",
+    "http://localhost:4040/*"
+  ],
+  "content_scripts": [
+    {
+      "matches": [
+        "https://www.youtube.com/*",
+        "https://youtube.com/*",
+        "https://web.whatsapp.com/*"
+      ],
+      "js": ["content.js"],
+      "run_at": "document_idle"
+    }
+  ]
+}

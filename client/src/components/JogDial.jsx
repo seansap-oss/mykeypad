@@ -1,17 +1,57 @@
 import React, { useRef, useState } from 'react';
-import { Play, Pause, ChevronUp, ChevronDown, ChevronLeft, ChevronRight, Move, X } from 'lucide-react';
+import {
+  Play,
+  Pause,
+  ChevronUp,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  Move,
+  X,
+  Menu,
+  Star,
+  Clock,
+  LayoutGrid,
+} from 'lucide-react';
 import { DIAL_SKINS } from '../skins';
 
-const ACTION_SHORT = {
-  'media-play-pause': 'Play/Pause',
-  'media-next': 'Next Track',
-  'media-prev': 'Prev Track',
-  'volume-mute': 'Mute',
-  'tab-prev': 'Prev Tab',
-  'tab-next': 'Next Tab',
-  'wispr-toggle': 'Wispr',
-  'hide-browsers': 'Boss Key',
+const CORNER_STYLES = {
+  red: {
+    idle: 'border-rose-500/70 bg-rose-950/55 text-rose-300 shadow-[0_0_14px_rgba(244,63,94,0.28)]',
+    active: 'border-rose-400 bg-rose-600/80 text-white shadow-[0_0_20px_rgba(244,63,94,0.7)]',
+  },
+  green: {
+    idle: 'border-emerald-500/70 bg-emerald-950/55 text-emerald-300 shadow-[0_0_14px_rgba(16,185,129,0.28)]',
+    active: 'border-emerald-400 bg-emerald-500/85 text-black shadow-[0_0_20px_rgba(16,185,129,0.75)]',
+  },
+  blue: {
+    idle: 'border-sky-500/70 bg-sky-950/55 text-sky-300 shadow-[0_0_14px_rgba(14,165,233,0.28)]',
+    active: 'border-sky-400 bg-sky-500/85 text-black shadow-[0_0_20px_rgba(14,165,233,0.75)]',
+  },
+  pink: {
+    idle: 'border-pink-500/70 bg-pink-950/55 text-pink-300 shadow-[0_0_14px_rgba(236,72,153,0.28)]',
+    active: 'border-pink-400 bg-pink-500/85 text-black shadow-[0_0_20px_rgba(236,72,153,0.75)]',
+  },
+  cyan: {
+    idle: 'border-cyan-500/70 bg-cyan-950/55 text-cyan-300 shadow-[0_0_14px_rgba(6,182,212,0.28)]',
+    active: 'border-cyan-400 bg-cyan-500/85 text-black shadow-[0_0_20px_rgba(6,182,212,0.75)]',
+  },
+  amber: {
+    idle: 'border-amber-500/70 bg-amber-950/55 text-amber-300 shadow-[0_0_14px_rgba(245,158,11,0.28)]',
+    active: 'border-amber-400 bg-amber-500/85 text-black shadow-[0_0_20px_rgba(245,158,11,0.75)]',
+  },
+  purple: {
+    idle: 'border-purple-500/70 bg-purple-950/55 text-purple-300 shadow-[0_0_14px_rgba(168,85,247,0.28)]',
+    active: 'border-purple-400 bg-purple-500/85 text-white shadow-[0_0_20px_rgba(168,85,247,0.75)]',
+  },
 };
+
+function CornerIcon({ action, className = 'w-4 h-4' }) {
+  if (action === 'toggle-drawer') return <Menu className={className} />;
+  if (action === 'toggle-favorites') return <Star className={className} />;
+  if (action === 'toggle-timeline') return <Clock className={className} />;
+  return <LayoutGrid className={className} />;
+}
 
 export default function JogDial({
   dialConfig,
@@ -20,46 +60,107 @@ export default function JogDial({
   isPlaying,
   onVolumeChange,
   onTriggerAction,
+  onSeekBy,
   onUpdateDial,
+  showCornerArcs = false,
+  cornerButtons = null,
+  cornerStates = {},
+  onCornerPress = () => {},
 }) {
   const skin = DIAL_SKINS.find((s) => s.id === dialSkinId) || DIAL_SKINS[0];
   const dialRef = useRef(null);
-  const dragRef = useRef({ mode: null, lastAngle: 0, startX: 0, startY: 0, tabAccum: 0 });
+  const dragRef = useRef({ mode: null, lastAngle: 0, startX: 0, startY: 0, tabAccum: 0, moved: false });
   const moveRef = useRef({ active: false, startX: 0, startY: 0, origX: 0, origY: 0 });
-  const [swipeFeedback, setSwipeFeedback] = useState('');
+  const seekComboRef = useRef({ dir: 0, count: 0, lastAt: 0 });
+  const holdTimerRef = useRef(null);
+  const holdIntervalRef = useRef(null);
+
+  const [feedback, setFeedback] = useState('');
   const [isDraggingFloat, setIsDraggingFloat] = useState(false);
   const [overHideZone, setOverHideZone] = useState(false);
 
-  const size = Math.max(110, Math.min(260, Number(dialConfig.size) || 168));
-  const opacity = Math.max(0.25, Math.min(1, (Number(dialConfig.opacity) || 88) / 100));
+  const size = Math.max(136, Math.min(260, Number(dialConfig.size) || 192));
+  const opacity = Math.max(0.25, Math.min(1, (Number(dialConfig.opacity) || 96) / 100));
   const sensitivity = Number(dialConfig.sensitivity) || 1.0;
 
   const radius = size / 2;
-  const strokeW = Math.max(6, Math.round(size * 0.055));
-  const arcR = radius - strokeW - 4;
+  const strokeW = Math.max(7, Math.round(size * 0.055));
+  const arcR = radius - strokeW / 2 - 2;
   const circumference = 2 * Math.PI * arcR;
   const dashOffset = circumference * (1 - volume / 100);
-  const centerSize = Math.round(size * 0.44);
+  const centerSize = Math.round(size * 0.40);
+
+  function flash(msg) {
+    setFeedback(msg);
+    setTimeout(() => setFeedback((curr) => (curr === msg ? '' : curr)), 1100);
+  }
+
+  // Progressive seek: 1st tap = 5s, rapid 2nd tap = 7s, 3rd+ tap = 10s; hold = continuous fast skip
+  function fireProgressiveSeek(dir) {
+    const now = Date.now();
+    const combo = seekComboRef.current;
+    if (combo.dir === dir && now - combo.lastAt < 950) {
+      combo.count += 1;
+    } else {
+      combo.dir = dir;
+      combo.count = 1;
+    }
+    combo.lastAt = now;
+
+    const secs = combo.count === 1 ? 5 : combo.count === 2 ? 7 : 10;
+    const delta = dir * secs;
+    if (navigator.vibrate) navigator.vibrate(14);
+    flash(`${delta > 0 ? '+' : ''}${delta}s`);
+    if (onSeekBy) onSeekBy(delta);
+    else onTriggerAction(dir > 0 ? 'seek-fwd-5' : 'seek-back-5');
+  }
+
+  function startDirectionHold(dir, e) {
+    e.stopPropagation();
+    clearTimeout(holdTimerRef.current);
+    clearInterval(holdIntervalRef.current);
+    let heldFired = false;
+
+    holdTimerRef.current = setTimeout(() => {
+      heldFired = true;
+      flash(dir > 0 ? 'Fast +10s >>' : '<< Fast -10s');
+      if (onSeekBy) onSeekBy(dir * 10);
+      holdIntervalRef.current = setInterval(() => {
+        if (navigator.vibrate) navigator.vibrate(10);
+        if (onSeekBy) onSeekBy(dir * 10);
+      }, 420);
+    }, 360);
+
+    const stopHold = () => {
+      clearTimeout(holdTimerRef.current);
+      clearInterval(holdIntervalRef.current);
+      window.removeEventListener('pointerup', stopHold);
+      window.removeEventListener('pointercancel', stopHold);
+      if (!heldFired) fireProgressiveSeek(dir);
+    };
+    window.addEventListener('pointerup', stopHold);
+    window.addEventListener('pointercancel', stopHold);
+  }
 
   function getAngle(clientX, clientY) {
     const rect = dialRef.current.getBoundingClientRect();
     return Math.atan2(clientY - (rect.top + rect.height / 2), clientX - (rect.left + rect.width / 2)) * (180 / Math.PI);
   }
 
-  function handleRingPointerDown(e) {
+  function handleOuterPointerDown(e) {
     e.stopPropagation();
     e.currentTarget.setPointerCapture(e.pointerId);
-    const rect = dialRef.current.getBoundingClientRect();
-    const dist = Math.hypot(e.clientX - (rect.left + rect.width / 2), e.clientY - (rect.top + rect.height / 2));
-
-    if (dist <= centerSize / 2) {
-      dragRef.current = { mode: 'center', startX: e.clientX, startY: e.clientY };
-    } else {
-      dragRef.current = { mode: 'ring', lastAngle: getAngle(e.clientX, e.clientY), startX: e.clientX, startY: e.clientY, tabAccum: 0 };
-    }
+    dragRef.current = {
+      mode: 'ring',
+      lastAngle: getAngle(e.clientX, e.clientY),
+      startX: e.clientX,
+      startY: e.clientY,
+      tabAccum: 0,
+      moved: false,
+    };
   }
 
-  function handleRingPointerMove(e) {
+  function handleOuterPointerMove(e) {
     const st = dragRef.current;
     if (st.mode !== 'ring') return;
     const ang = getAngle(e.clientX, e.clientY);
@@ -68,37 +169,24 @@ export default function JogDial({
     if (diff < -180) diff += 360;
     st.lastAngle = ang;
     if (Math.abs(diff) < 1) return;
+    st.moved = true;
 
     if (dialConfig.rotateAction === 'tabs') {
       st.tabAccum += diff * sensitivity;
-      if (st.tabAccum >= 38) { st.tabAccum = 0; onTriggerAction('tab-next'); }
-      else if (st.tabAccum <= -38) { st.tabAccum = 0; onTriggerAction('tab-prev'); }
+      if (st.tabAccum >= 38) {
+        st.tabAccum = 0;
+        onTriggerAction('tab-next');
+      } else if (st.tabAccum <= -38) {
+        st.tabAccum = 0;
+        onTriggerAction('tab-prev');
+      }
     } else {
-      const nextVol = Math.max(0, Math.min(100, Math.round(volume + diff * 0.32 * sensitivity)));
+      const nextVol = Math.max(0, Math.min(100, Math.round(volume + diff * 0.34 * sensitivity)));
       if (nextVol !== volume) onVolumeChange(nextVol);
     }
   }
 
-  function handleRingPointerUp(e) {
-    const st = dragRef.current;
-    if (!st.mode) return;
-    if (st.mode === 'center') {
-      const dx = e.clientX - st.startX;
-      const dy = e.clientY - st.startY;
-      if (Math.max(Math.abs(dx), Math.abs(dy)) >= 26) {
-        const dir = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'Right' : 'Left') : (dy > 0 ? 'Down' : 'Up');
-        const act = Math.abs(dx) > Math.abs(dy)
-          ? (dx > 0 ? dialConfig.swipeRight : dialConfig.swipeLeft)
-          : (dy > 0 ? dialConfig.swipeDown : dialConfig.swipeUp);
-        if (act) {
-          setSwipeFeedback(`${dir}: ${ACTION_SHORT[act] || act}`);
-          setTimeout(() => setSwipeFeedback(''), 1200);
-          onTriggerAction(act);
-        }
-      } else {
-        onTriggerAction(dialConfig.centerAction || 'media-play-pause');
-      }
-    }
+  function handleOuterPointerUp() {
     dragRef.current.mode = null;
   }
 
@@ -148,6 +236,31 @@ export default function JogDial({
     ? { position: 'fixed', left: `${dialConfig.floatX || 20}px`, top: `${dialConfig.floatY || 72}px`, zIndex: 40, opacity, touchAction: 'none' }
     : { position: 'relative', opacity, touchAction: 'none' };
 
+  function renderCorner(slotKey, posClass) {
+    if (!showCornerArcs || !cornerButtons?.[slotKey]) return null;
+    const cfg = cornerButtons[slotKey];
+    const palette = CORNER_STYLES[cfg.color] || CORNER_STYLES.cyan;
+    const isActive = Boolean(cornerStates[slotKey]);
+    return (
+      <button
+        type="button"
+        onClick={(e) => {
+          e.stopPropagation();
+          if (navigator.vibrate) navigator.vibrate(15);
+          onCornerPress(slotKey, cfg);
+        }}
+        className={`absolute ${posClass} z-20 w-12 h-11 rounded-2xl border-2 flex flex-col items-center justify-center gap-0.5 transition active:scale-90 backdrop-blur-md ${
+          isActive ? palette.active : palette.idle
+        }`}
+      >
+        <CornerIcon action={cfg.action} className="w-4 h-4" />
+        <span className="text-[8px] font-extrabold tracking-wider leading-none uppercase">{cfg.label}</span>
+      </button>
+    );
+  }
+
+  const padBoxSize = showCornerArcs ? size + 46 : size;
+
   return (
     <>
       <div style={wrapperStyle} className="flex flex-col items-center justify-center select-none pointer-events-auto">
@@ -164,69 +277,138 @@ export default function JogDial({
         )}
 
         <div
-          ref={dialRef}
-          onPointerDown={handleRingPointerDown}
-          onPointerMove={handleRingPointerMove}
-          onPointerUp={handleRingPointerUp}
-          style={{
-            width: `${size}px`,
-            height: `${size}px`,
-            background: skin.outerBg,
-            borderRadius: '9999px',
-            border: dialSkinId === 'cartoon' ? '4px solid #000' : '2px solid rgba(255,255,255,0.2)',
-            boxShadow:
-              dialSkinId === 'cartoon'
-                ? '5px 5px 0px #000'
-                : '0 14px 36px rgba(0,0,0,0.55), inset 0 2px 6px rgba(255,255,255,0.22)',
-          }}
-          className="relative flex items-center justify-center cursor-pointer backdrop-blur-md"
+          style={{ width: `${padBoxSize}px`, height: `${padBoxSize}px` }}
+          className="relative flex items-center justify-center"
         >
-          <svg className="absolute inset-0 -rotate-90 pointer-events-none" width={size} height={size}>
-            <circle cx={radius} cy={radius} r={arcR} stroke="rgba(255,255,255,0.12)" strokeWidth={strokeW} fill="none" />
-            <circle
-              cx={radius}
-              cy={radius}
-              r={arcR}
-              stroke={skin.ring}
-              strokeWidth={strokeW}
-              strokeLinecap="round"
-              fill="none"
-              strokeDasharray={circumference}
-              strokeDashoffset={dashOffset}
-            />
-          </svg>
+          {/* 4 Color-Coded Sculpted Corner Buttons around the Jog Dial */}
+          {renderCorner('topLeft', 'top-0 left-0 rounded-br-3xl')}
+          {renderCorner('topRight', 'top-0 right-0 rounded-bl-3xl')}
+          {renderCorner('bottomLeft', 'bottom-0 left-0 rounded-tr-3xl')}
+          {renderCorner('bottomRight', 'bottom-0 right-0 rounded-tl-3xl')}
 
-          <ChevronUp className="absolute top-2 w-3.5 h-3.5 opacity-55 pointer-events-none" style={{ color: skin.text }} />
-          <ChevronDown className="absolute bottom-2 w-3.5 h-3.5 opacity-55 pointer-events-none" style={{ color: skin.text }} />
-          <ChevronLeft className="absolute left-2 w-3.5 h-3.5 opacity-55 pointer-events-none" style={{ color: skin.text }} />
-          <ChevronRight className="absolute right-2 w-3.5 h-3.5 opacity-55 pointer-events-none" style={{ color: skin.text }} />
-
+          {/* Outer Rotary Volume Ring + Inner 4-Way Seek/Cursor Pad */}
           <div
+            ref={dialRef}
+            onPointerDown={handleOuterPointerDown}
+            onPointerMove={handleOuterPointerMove}
+            onPointerUp={handleOuterPointerUp}
             style={{
-              width: `${centerSize}px`,
-              height: `${centerSize}px`,
-              background: skin.centerBg,
-              color: skin.text,
-              border: dialSkinId === 'cartoon' ? '3px solid #000' : '1px solid rgba(255,255,255,0.2)',
+              width: `${size}px`,
+              height: `${size}px`,
+              background: skin.outerBg,
+              borderRadius: '9999px',
+              border: dialSkinId === 'cartoon' ? '4px solid #000' : '2px solid rgba(255,255,255,0.2)',
+              boxShadow:
+                dialSkinId === 'cartoon'
+                  ? '5px 5px 0px #000'
+                  : '0 14px 36px rgba(0,0,0,0.6), inset 0 2px 6px rgba(255,255,255,0.22)',
             }}
-            className="rounded-full flex flex-col items-center justify-center shadow-inner pointer-events-none"
+            className="relative flex items-center justify-center cursor-pointer backdrop-blur-md"
           >
-            {isPlaying ? (
-              <Pause style={{ width: Math.round(centerSize * 0.34), height: Math.round(centerSize * 0.34) }} />
-            ) : (
-              <Play style={{ width: Math.round(centerSize * 0.34), height: Math.round(centerSize * 0.34) }} className="ml-0.5" />
-            )}
-            <span style={{ fontSize: Math.max(10, Math.round(centerSize * 0.19)) }} className="font-bold tabular-nums leading-none mt-1">
-              {volume}%
-            </span>
-          </div>
-        </div>
+            {/* Glowing Rotary Volume Ring (KEPT!) */}
+            <svg className="absolute inset-0 -rotate-90 pointer-events-none" width={size} height={size}>
+              <circle cx={radius} cy={radius} r={arcR} stroke="rgba(255,255,255,0.12)" strokeWidth={strokeW} fill="none" />
+              <circle
+                cx={radius}
+                cy={radius}
+                r={arcR}
+                stroke={skin.ring}
+                strokeWidth={strokeW}
+                strokeLinecap="round"
+                fill="none"
+                strokeDasharray={circumference}
+                strokeDashoffset={dashOffset}
+              />
+            </svg>
 
-        {swipeFeedback && (
-          <div className="mt-1 px-2 py-0.5 rounded-full bg-black/80 text-white text-[10px] font-medium">
-            {swipeFeedback}
+            {/* Inner 4-Way Clickable Buttons (Up / Down / Left Seek / Right Seek) */}
+            <button
+              type="button"
+              onPointerDown={(e) => e.stopPropagation()}
+              onClick={(e) => {
+                e.stopPropagation();
+                if (navigator.vibrate) navigator.vibrate(12);
+                const act = dialConfig.swipeUp || 'volume-up';
+                flash(act === 'volume-up' ? 'Vol +' : 'Up');
+                onTriggerAction(act);
+              }}
+              aria-label="Dial Up"
+              className="absolute top-[11%] left-1/2 -translate-x-1/2 w-12 h-8 rounded-full flex items-center justify-center text-cyan-200/85 hover:bg-white/10 active:scale-90"
+            >
+              <ChevronUp className="w-4 h-4" />
+            </button>
+
+            <button
+              type="button"
+              onPointerDown={(e) => e.stopPropagation()}
+              onClick={(e) => {
+                e.stopPropagation();
+                if (navigator.vibrate) navigator.vibrate(12);
+                const act = dialConfig.swipeDown || 'volume-down';
+                flash(act === 'volume-down' ? 'Vol -' : 'Down');
+                onTriggerAction(act);
+              }}
+              aria-label="Dial Down"
+              className="absolute bottom-[11%] left-1/2 -translate-x-1/2 w-12 h-8 rounded-full flex items-center justify-center text-cyan-200/85 hover:bg-white/10 active:scale-90"
+            >
+              <ChevronDown className="w-4 h-4" />
+            </button>
+
+            <button
+              type="button"
+              onPointerDown={(e) => startDirectionHold(-1, e)}
+              aria-label="Rewind 5s / 7s / Hold Fast"
+              className="absolute left-[9%] top-1/2 -translate-y-1/2 w-11 h-12 rounded-full flex flex-col items-center justify-center text-cyan-200 hover:bg-white/10 active:scale-90"
+            >
+              <ChevronLeft className="w-4 h-4" />
+              <span className="text-[8px] font-bold opacity-75 leading-none">-5s</span>
+            </button>
+
+            <button
+              type="button"
+              onPointerDown={(e) => startDirectionHold(1, e)}
+              aria-label="Fast Forward 5s / 7s / Hold Fast"
+              className="absolute right-[9%] top-1/2 -translate-y-1/2 w-11 h-12 rounded-full flex flex-col items-center justify-center text-cyan-200 hover:bg-white/10 active:scale-90"
+            >
+              <ChevronRight className="w-4 h-4" />
+              <span className="text-[8px] font-bold opacity-75 leading-none">+5s</span>
+            </button>
+
+            {/* Center Play/Pause + Live Volume % */}
+            <button
+              type="button"
+              onPointerDown={(e) => e.stopPropagation()}
+              onClick={(e) => {
+                e.stopPropagation();
+                if (navigator.vibrate) navigator.vibrate(18);
+                onTriggerAction(dialConfig.centerAction || 'media-play-pause');
+              }}
+              style={{
+                width: `${centerSize}px`,
+                height: `${centerSize}px`,
+                background: skin.centerBg,
+                color: skin.text,
+                border: dialSkinId === 'cartoon' ? '3px solid #000' : '1.5px solid rgba(56,189,248,0.45)',
+              }}
+              className="rounded-full flex flex-col items-center justify-center shadow-inner active:scale-95 transition z-10"
+            >
+              {isPlaying ? (
+                <Pause style={{ width: Math.round(centerSize * 0.34), height: Math.round(centerSize * 0.34) }} />
+              ) : (
+                <Play style={{ width: Math.round(centerSize * 0.34), height: Math.round(centerSize * 0.34) }} className="ml-0.5" />
+              )}
+              <span style={{ fontSize: Math.max(10, Math.round(centerSize * 0.19)) }} className="font-bold tabular-nums leading-none mt-1">
+                {volume}%
+              </span>
+            </button>
           </div>
-        )}
+
+          {feedback && (
+            <div className="absolute -bottom-1 left-1/2 -translate-x-1/2 z-30 px-2.5 py-0.5 rounded-full bg-black/90 border border-cyan-400/50 text-cyan-200 text-[10px] font-bold shadow-lg pointer-events-none">
+              {feedback}
+            </div>
+          )}
+        </div>
       </div>
 
       {/* Android-style bottom-center Drop-to-Hide target while dragging floating dial */}

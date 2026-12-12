@@ -4,6 +4,7 @@ const crypto = require('crypto');
 const settingsRepo = require('../repos/settingsRepo');
 const claudeHookService = require('../services/claudeHookService');
 const osControl = require('../services/osControl');
+const mediaBridge = require('../services/mediaBridge');
 const wsHub = require('../services/wsHub');
 const { PIN } = require('../config');
 
@@ -20,7 +21,7 @@ router.get('/health', (req, res) => {
   res.json({
     ok: true,
     app: 'My Keypad',
-    version: '3.1.3',
+    version: '3.2.0',
     hostname: os.hostname(),
     platform: os.platform(),
     connectedPhones: wsHub.clientCount(),
@@ -32,10 +33,12 @@ router.get('/state', requirePinIfConfigured, async (req, res) => {
   const settings = settingsRepo.loadSettings();
   const activeWindow = await osControl.getActiveWindow();
   res.json({
-    version: '3.1.3',
+    version: '3.2.0',
     hostname: os.hostname(),
     activeWindow,
     volume: osControl.getVolume(),
+    privacy: osControl.getLastPrivacy(),
+    media: mediaBridge.getMediaState(),
     connectedPhones: wsHub.clientCount(),
     pending: claudeHookService.listPending(),
     settings,
@@ -74,6 +77,17 @@ router.post('/os/action', requirePinIfConfigured, async (req, res) => {
     return res.status(400).json({ code: 'MISSING_ACTION', message: 'actionValue is required', requestId: crypto.randomUUID() });
   }
   try {
+    // Quick Claude Approve button: resolves pending Claude hook if present, else sends Enter key
+    if (actionType === 'builtin' && actionValue === 'claude-approve-quick') {
+      const pending = claudeHookService.listPending();
+      if (pending.length > 0) {
+        claudeHookService.decide(pending[0].id, 'allow');
+        return res.json({ ok: true, action: actionValue, detail: `Approved Claude (${pending[0].toolName})` });
+      }
+      const fallback = await osControl.executeBuiltinAction('key-enter');
+      return res.json({ ...fallback, detail: 'Sent Quick Approve (Enter)' });
+    }
+
     const result = await osControl.executeCustomAction({ actionType, actionValue });
     if (buttonId) {
       const s = settingsRepo.loadSettings();
@@ -92,6 +106,41 @@ router.post('/os/action', requirePinIfConfigured, async (req, res) => {
   }
 });
 
+// --- Local Chrome Extension Media Bridge (YouTube & WhatsApp Web) ---
+router.post('/media/state', (req, res) => {
+  const state = mediaBridge.updateMediaState(req.body || {});
+  const commands = mediaBridge.drainCommands();
+  res.json({ ok: true, state, commands });
+});
+
+router.get('/media/state', requirePinIfConfigured, (req, res) => {
+  res.json({ ok: true, media: mediaBridge.getMediaState() });
+});
+
+router.post('/media/seek', requirePinIfConfigured, async (req, res) => {
+  const { time, delta } = req.body || {};
+  const media = mediaBridge.getMediaState();
+
+  if (typeof time === 'number') {
+    mediaBridge.queueCommand({ type: 'seekTo', time });
+    return res.json({ ok: true, mode: media.connected ? 'extension' : 'queued', time });
+  }
+  if (typeof delta === 'number') {
+    if (media.connected) {
+      mediaBridge.queueCommand({ type: 'seekBy', delta });
+      return res.json({ ok: true, mode: 'extension', delta, detail: `${delta > 0 ? '+' : ''}${delta}s` });
+    }
+    // Fallback to OS keyboard seek keys if Chrome extension isn't active
+    let act = delta > 0 ? 'seek-fwd-5' : 'seek-back-5';
+    if (Math.abs(delta) >= 10) act = delta > 0 ? 'seek-fwd-10' : 'seek-back-10';
+    else if (Math.abs(delta) >= 7) act = delta > 0 ? 'seek-fwd-7' : 'seek-back-7';
+    const result = await osControl.executeBuiltinAction(act);
+    return res.json({ ...result, mode: 'keyboard', delta });
+  }
+  res.status(400).json({ code: 'INVALID_SEEK', message: 'time or delta required' });
+});
+
+// --- Claude Code Hooks ---
 router.post('/claude-hook', async (req, res) => {
   try {
     const result = await claudeHookService.createApprovalRequest(req.body || {});

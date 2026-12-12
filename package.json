@@ -1,15 +1,15 @@
 {
   "name": "mykeypad",
-  "version": "3.1.3",
+  "version": "3.2.0",
   "private": true,
-  "description": "My Keypad v3.1.3.1 - AI UI 3D Desk Panel, Floating Drag-to-Hide Jog Dial, Chrome Profiles & Version Mix-and-Match",
+  "description": "My Keypad v3.2.0 - Zero-Header Corner Deck, Hybrid Volume+Seek Jog Dial, Live Timeline Scrubber, Mic/Cam Privacy Alerts & Categories",
   "scripts": {
     "setup": "npm install && npm --prefix client install && npm --prefix client run build",
     "build": "npm --prefix client run build",
     "start": "node server/index.js",
     "dev:server": "node --watch server/index.js",
     "dev:client": "npm --prefix client run dev",
-    "test": "node --check server/index.js && node --check server/config.js && node --check server/repos/settingsRepo.js && node --check server/routes/api.js && node --check server/services/osControl.js && node --check server/services/claudeHookService.js && node --check server/services/wsHub.js && node --check hooks/claude-hook.js"
+    "test": "node --check server/index.js && node --check server/config.js && node --check server/repos/settingsRepo.js && node --check server/routes/api.js && node --check server/services/osControl.js && node --check server/services/mediaBridge.js && node --check server/services/claudeHookService.js && node --check server/services/wsHub.js && node --check hooks/claude-hook.js && node --check chrome-extension/content.js"
   },
   "dependencies": {
     "express": "^4.21.2",
