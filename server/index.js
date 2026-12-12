@@ -32,7 +32,7 @@ if (fs.existsSync(distDir)) {
   });
 } else {
   app.get('/', (req, res) => {
-    res.status(200).send('My Keypad v3.2.0 server is running. Run "npm run setup" to build the phone UI.');
+    res.status(200).send('My Keypad v3.2.1 server is running. Run "npm run setup" to build the phone UI.');
   });
 }
 
@@ -65,7 +65,7 @@ server.listen(PORT, HOST, () => {
   const ips = getLocalIPs();
   console.log('');
   console.log('==================================================');
-  console.log('  My Keypad v3.2.0 Host Daemon is LIVE');
+  console.log('  My Keypad v3.2.1 Host Daemon is LIVE');
   console.log('==================================================');
   console.log(`  Local PC:   http://127.0.0.1:${PORT}`);
   for (const ip of ips) {

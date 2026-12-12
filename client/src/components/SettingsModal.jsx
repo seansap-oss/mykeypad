@@ -237,7 +237,7 @@ export default function SettingsModal({ settings, onSave, onReset, onTestHook, o
       <div className="w-full max-w-2xl max-h-[92dvh] bg-slate-950 text-slate-100 border border-slate-800 rounded-2xl flex flex-col overflow-hidden shadow-2xl">
         <div className="flex items-center justify-between px-4 py-3 border-b border-slate-800">
           <div>
-            <h2 className="text-sm font-bold tracking-tight">My Keypad v3.2.0 — Settings Studio</h2>
+            <h2 className="text-sm font-bold tracking-tight">My Keypad v3.2.1 — Settings Studio</h2>
             <p className="text-[11px] text-slate-400">Zero-Header Corners • Non-Destructive Versions • Auto-saves to PC</p>
           </div>
           <button type="button" onClick={onClose} className="p-2 rounded-xl bg-slate-900 border border-slate-800">

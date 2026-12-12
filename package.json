@@ -1,8 +1,8 @@
 {
   "name": "mykeypad",
-  "version": "3.2.0",
+  "version": "3.2.1",
   "private": true,
-  "description": "My Keypad v3.2.0 - Zero-Header Corner Deck, Hybrid Volume+Seek Jog Dial, Live Timeline Scrubber, Mic/Cam Privacy Alerts & Categories",
+  "description": "My Keypad v3.2.1 - Zero-Header Corner Deck, Hybrid Volume+Seek Jog Dial, Live Timeline Scrubber, Mic/Cam Privacy Alerts & Categories",
   "scripts": {
     "setup": "npm install && npm --prefix client install && npm --prefix client run build",
     "build": "npm --prefix client run build",

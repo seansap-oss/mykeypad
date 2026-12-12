@@ -2,7 +2,7 @@ $ErrorActionPreference = "Stop"
 Set-Location $PSScriptRoot
 
 if (-not (Test-Path "node_modules") -or -not (Test-Path "client\dist")) {
-  Write-Host "Installing dependencies and building My Keypad v3.2.0 UI..." -ForegroundColor Cyan
+  Write-Host "Installing dependencies and building My Keypad v3.2.1 UI..." -ForegroundColor Cyan
   npm run setup
 }
 
@@ -22,5 +22,5 @@ if (Get-Command adb -ErrorAction SilentlyContinue) {
   adb reverse tcp:4040 tcp:4040 2>$null | Out-Null
 }
 
-Write-Host "Starting My Keypad v3.2.0 on port 4040..." -ForegroundColor Green
+Write-Host "Starting My Keypad v3.2.1 on port 4040..." -ForegroundColor Green
 npm start

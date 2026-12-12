@@ -237,7 +237,7 @@ export default function App() {
       const res = await fetch(toApiUrl(serverBase, '/api/settings/reset'), { method: 'POST' });
       const data = await res.json();
       if (data.settings) setSettings(data.settings);
-      showToast('Reset to v3.2.0 defaults');
+      showToast('Reset to v3.2.1 defaults');
     } catch {
       showToast('Reset failed');
     }
@@ -408,7 +408,7 @@ export default function App() {
     return (
       <div className="min-h-dvh bg-slate-950 text-slate-100 flex flex-col items-center justify-center p-6 gap-5">
         <div className="text-center space-y-1">
-          <h1 className="text-xl font-bold tracking-tight">My Keypad <span className="text-xs font-mono text-cyan-400">v3.2.0</span></h1>
+          <h1 className="text-xl font-bold tracking-tight">My Keypad <span className="text-xs font-mono text-cyan-400">v3.2.1</span></h1>
           <p className="text-xs text-slate-400">
             {searching ? 'Scanning USB & PC Hotspot (192.168.137.1)...' : 'Start My Keypad on your PC, then tap a connection below:'}
           </p>
@@ -463,7 +463,7 @@ export default function App() {
   if (!settings) {
     return (
       <div className="min-h-dvh bg-slate-950 text-slate-300 flex items-center justify-center text-sm">
-        Connecting to My Keypad v3.2.0...
+        Connecting to My Keypad v3.2.1...
       </div>
     );
   }
@@ -514,7 +514,7 @@ export default function App() {
     <div className={`flex items-center justify-between gap-2 px-3 py-1.5 rounded-2xl border backdrop-blur-xl shadow-2xl ${skin.headerClass}`}>
       <div className="flex items-center gap-2 min-w-0">
         <span className="text-xs sm:text-sm font-bold tracking-tight whitespace-nowrap">
-          My Keypad <span className="text-[10px] font-mono text-cyan-400">v3.2.0</span>
+          My Keypad <span className="text-[10px] font-mono text-cyan-400">v3.2.1</span>
         </span>
         <span
           className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold border shrink-0 ${
@@ -822,7 +822,7 @@ export default function App() {
           onClick={() => setIsDimmed(false)}
           className="fixed inset-0 z-50 bg-black/96 flex flex-col items-center justify-center gap-2 cursor-pointer"
         >
-          <div className="text-xs font-mono text-slate-500">My Keypad v3.2.0 • Standby</div>
+          <div className="text-xs font-mono text-slate-500">My Keypad v3.2.1 • Standby</div>
           <div className="text-[11px] text-slate-600">Tap anywhere to wake</div>
         </div>
       )}
