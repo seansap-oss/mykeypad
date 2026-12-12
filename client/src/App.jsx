@@ -7,7 +7,6 @@ import {
   Moon,
   Eye,
   EyeOff,
-  Sliders,
   ShieldCheck,
   ShieldX,
   Play,
@@ -68,7 +67,7 @@ export default function App() {
         setPendingList(data.pending || []);
         if (data.settings) setSettings(data.settings);
       } catch {
-        // Reconnect handles offline state
+        // Reconnect handles offline
       }
     }
 
@@ -86,9 +85,8 @@ export default function App() {
           if (msg.type === 'pc:activeWindow') setActiveWindow(msg.payload.activeWindow);
           else if (msg.type === 'volume:updated') setVolume(msg.payload.volume);
           else if (msg.type === 'settings:updated') setSettings(msg.payload);
-          else if (msg.type === 'usage:updated') {
-            setSettings((prev) => (prev ? { ...prev, usageCounts: msg.payload } : prev));
-          } else if (msg.type === 'hook:pending') {
+          else if (msg.type === 'usage:updated') setSettings((prev) => (prev ? { ...prev, usageCounts: msg.payload } : prev));
+          else if (msg.type === 'hook:pending') {
             setPendingList((prev) => [msg.payload, ...prev.filter((x) => x.id !== msg.payload.id)]);
             if (navigator.vibrate) navigator.vibrate([120, 60, 120]);
           } else if (msg.type === 'hook:resolved') {
@@ -108,11 +106,7 @@ export default function App() {
     }
 
     connectWs();
-    return () => {
-      alive = false;
-      clearTimeout(reconnectTimer);
-      if (ws) ws.close();
-    };
+    return () => { alive = false; clearTimeout(reconnectTimer); if (ws) ws.close(); };
   }, []);
 
   function showToast(msg) {
@@ -138,7 +132,7 @@ export default function App() {
       const res = await fetch('/api/settings/reset', { method: 'POST' });
       const data = await res.json();
       if (data.settings) setSettings(data.settings);
-      showToast('Reset to defaults');
+      showToast('Reset to v3.0 defaults');
     } catch {
       showToast('Reset failed');
     }
@@ -166,7 +160,6 @@ export default function App() {
     }
     setConfirmId(null);
 
-    // Special dual-tap screenshot logic: 1 tap = full screen, quick 2 taps = Snipping Tool standby
     if (actionValue === 'screenshot') {
       if (screenshotTapRef.current) {
         clearTimeout(screenshotTapRef.current);
@@ -220,13 +213,12 @@ export default function App() {
 
   function cycleTileSize(id) {
     const sizes = ['1x1', '2x1', '1x2', '2x2'];
-    const next = {
+    saveSettings({
       ...settings,
       buttons: settings.buttons.map((b) =>
         b.id === id ? { ...b, size: sizes[(sizes.indexOf(b.size || '1x1') + 1) % sizes.length] } : b
       ),
-    };
-    saveSettings(next);
+    });
   }
 
   function moveButton(fromIdx, toIdx) {
@@ -240,23 +232,21 @@ export default function App() {
   const top3Buttons = useMemo(() => {
     if (!settings?.buttons) return [];
     const counts = settings.usageCounts || {};
-    return [...settings.buttons]
-      .sort((a, b) => (counts[b.id] || 0) - (counts[a.id] || 0))
-      .slice(0, 3);
+    return [...settings.buttons].sort((a, b) => (counts[b.id] || 0) - (counts[a.id] || 0)).slice(0, 3);
   }, [settings]);
 
   if (!settings) {
     return (
-      <div className="min-h-dvh bg-black text-zinc-300 flex items-center justify-center text-sm">
-        Connecting to My Keypad...
+      <div className="min-h-dvh bg-slate-950 text-slate-300 flex items-center justify-center text-sm">
+        Connecting to My Keypad v3.0.0...
       </div>
     );
   }
 
-  const skin = APP_SKINS[settings.appSkin] || APP_SKINS.obsidian;
-  const cols = isLandscape ? settings.landscapeCols || 6 : settings.portraitCols || 3;
+  const skin = APP_SKINS[settings.appSkin] || APP_SKINS['ai-ui'];
+  const cols = isLandscape ? settings.landscapeCols || 5 : settings.portraitCols || 3;
   const activeRequest = pendingList[0];
-  const dialMode = settings.dial?.mode || 'docked';
+  const dialMode = settings.dial?.mode || 'floating';
 
   const dialNode =
     dialMode === 'docked' || dialMode === 'floating' ? (
@@ -273,18 +263,17 @@ export default function App() {
 
   return (
     <div className={`min-h-dvh w-full flex flex-col transition-colors duration-200 ${skin.pageClass}`}>
-      {/* Ultra-compact flush top bar */}
       <header className={`sticky top-0 z-30 flex items-center justify-between gap-2 px-2.5 py-1.5 border-b backdrop-blur-md ${skin.headerClass}`}>
         <div className="flex items-center gap-2 min-w-0">
-          <span className="text-sm font-bold tracking-tight whitespace-nowrap">My Keypad <span className="text-[10px] font-mono opacity-65">v2.0.1</span></span>
-          <span className={`hidden xs:inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium border truncate max-w-[130px] ${skin.pillClass}`}>
+          <span className="text-sm font-bold tracking-tight whitespace-nowrap">
+            My Keypad <span className="text-[10px] font-mono opacity-65">v3.0.0</span>
+          </span>
+          <span className={`hidden sm:inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium border truncate max-w-[130px] ${skin.pillClass}`}>
             Active: {activeWindow}
           </span>
           <span
             className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold border shrink-0 ${
-              wsConnected
-                ? 'bg-emerald-500/20 text-emerald-400 border-emerald-500/40'
-                : 'bg-rose-500/20 text-rose-400 border-rose-500/40'
+              wsConnected ? 'bg-emerald-500/20 text-emerald-400 border-emerald-500/40' : 'bg-rose-500/20 text-rose-400 border-rose-500/40'
             }`}
           >
             {wsConnected ? <Wifi className="w-3 h-3" /> : <WifiOff className="w-3 h-3" />}
@@ -292,18 +281,13 @@ export default function App() {
           </span>
         </div>
 
-        {/* Collapsed Mini Jog Pill right in the top bar */}
         {dialMode === 'collapsed' && (
           <div className={`flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-[11px] font-semibold shrink-0 ${skin.pillClass}`}>
             <button type="button" onClick={() => triggerAction('media-play-pause')} className="active:scale-90">
               {isPlaying ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
             </button>
             <span className="tabular-nums">{volume}%</span>
-            <button
-              type="button"
-              onClick={() => handleUpdateDial({ mode: 'floating' })}
-              className="text-emerald-400 underline underline-offset-2 text-[10px]"
-            >
+            <button type="button" onClick={() => handleUpdateDial({ mode: 'floating' })} className="text-cyan-400 underline underline-offset-2 text-[10px]">
               Expand
             </button>
           </div>
@@ -312,11 +296,7 @@ export default function App() {
         <div className="flex items-center gap-1 shrink-0">
           <button
             type="button"
-            onClick={() =>
-              handleUpdateDial({
-                mode: dialMode === 'hidden' || dialMode === 'collapsed' ? 'docked' : 'collapsed',
-              })
-            }
+            onClick={() => handleUpdateDial({ mode: dialMode === 'hidden' || dialMode === 'collapsed' ? 'floating' : 'collapsed' })}
             aria-label="Toggle Jog Dial"
             className={`p-1.5 rounded-lg border active:scale-95 ${skin.pillClass}`}
           >
@@ -325,13 +305,8 @@ export default function App() {
 
           <button
             type="button"
-            onClick={() =>
-              saveSettings({
-                ...settings,
-                appSkin: skin.isLight ? 'obsidian' : 'ipad-light',
-              })
-            }
-            aria-label="Toggle Light/Dark Mode"
+            onClick={() => saveSettings({ ...settings, appSkin: skin.isLight ? 'ai-ui' : 'ipad-light' })}
+            aria-label="Toggle Theme"
             className={`p-1.5 rounded-lg border active:scale-95 ${skin.pillClass}`}
           >
             {skin.isLight ? <Moon className="w-3.5 h-3.5" /> : <Sun className="w-3.5 h-3.5" />}
@@ -340,10 +315,8 @@ export default function App() {
           <button
             type="button"
             onClick={() => setEditMode((e) => !e)}
-            aria-label="Edit Layout"
-            className={`p-1.5 rounded-lg border active:scale-95 ${
-              editMode ? 'bg-amber-500 text-black border-amber-400' : skin.pillClass
-            }`}
+            aria-label="Edit & Resize Buttons"
+            className={`p-1.5 rounded-lg border active:scale-95 ${editMode ? 'bg-amber-500 text-black border-amber-400' : skin.pillClass}`}
           >
             <Move className="w-3.5 h-3.5" />
           </button>
@@ -359,30 +332,21 @@ export default function App() {
         </div>
       </header>
 
-      {/* Live Claude Code Permission Banner */}
       {activeRequest && (
         <div className="px-2.5 pt-2">
-          <div className="rounded-2xl bg-zinc-950 border border-amber-500/70 p-3 text-zinc-100 shadow-xl">
+          <div className="rounded-2xl bg-slate-950 border border-amber-500/70 p-3 text-slate-100 shadow-xl">
             <div className="flex items-center justify-between text-xs font-bold text-amber-400 mb-1.5">
               <span>Claude Code • {activeRequest.toolName}</span>
               {pendingList.length > 1 && <span>+{pendingList.length - 1} waiting</span>}
             </div>
-            <pre className="text-[11px] font-mono bg-black/80 border border-zinc-800 rounded-xl p-2 whitespace-pre-wrap break-all max-h-20 overflow-y-auto">
+            <pre className="text-[11px] font-mono bg-black/80 border border-slate-800 rounded-xl p-2 whitespace-pre-wrap break-all max-h-20 overflow-y-auto">
               {activeRequest.commandPreview}
             </pre>
             <div className="grid grid-cols-2 gap-2 mt-2">
-              <button
-                type="button"
-                onClick={() => sendClaudeDecision(activeRequest.id, 'deny')}
-                className="py-2 rounded-xl bg-rose-950 border border-rose-700 text-rose-200 font-semibold text-xs flex items-center justify-center gap-1.5"
-              >
+              <button type="button" onClick={() => sendClaudeDecision(activeRequest.id, 'deny')} className="py-2 rounded-xl bg-rose-950 border border-rose-700 text-rose-200 font-semibold text-xs flex items-center justify-center gap-1.5">
                 <ShieldX className="w-4 h-4" /> Deny
               </button>
-              <button
-                type="button"
-                onClick={() => sendClaudeDecision(activeRequest.id, 'allow')}
-                className="py-2 rounded-xl bg-emerald-600 text-black font-semibold text-xs flex items-center justify-center gap-1.5"
-              >
+              <button type="button" onClick={() => sendClaudeDecision(activeRequest.id, 'allow')} className="py-2 rounded-xl bg-emerald-500 text-black font-semibold text-xs flex items-center justify-center gap-1.5">
                 <ShieldCheck className="w-4 h-4" /> Allow
               </button>
             </div>
@@ -390,7 +354,6 @@ export default function App() {
         </div>
       )}
 
-      {/* Top 3 Most Used */}
       {settings.showTop3 && !isLandscape && (
         <div className="px-2.5 pt-2 flex items-center gap-1.5 overflow-x-auto">
           <Flame className="w-3.5 h-3.5 text-amber-400 shrink-0" />
@@ -398,29 +361,17 @@ export default function App() {
             <button
               key={b.id}
               type="button"
-              onClick={() =>
-                triggerAction(b.actionValue, {
-                  buttonId: b.id,
-                  actionType: b.actionType,
-                  confirm: b.confirm,
-                  label: b.label,
-                })
-              }
+              onClick={() => triggerAction(b.actionValue, { buttonId: b.id, actionType: b.actionType, confirm: b.confirm, label: b.label })}
               className={`shrink-0 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-[11px] font-semibold active:scale-95 ${skin.pillClass}`}
             >
               <BrandIcon name={b.icon} className="w-3.5 h-3.5" isPlaying={isPlaying} />
-              {b.label}
+              {b.label} {b.badge ? `(${b.badge})` : ''}
             </button>
           ))}
         </div>
       )}
 
-      {/* Main Content Area: Docked Dial + Scrollable Resizable Grid */}
-      <main
-        className={`flex-1 p-2.5 flex gap-3 overflow-y-auto ${
-          isLandscape ? 'flex-row items-stretch' : 'flex-col'
-        }`}
-      >
+      <main className={`flex-1 p-2.5 flex gap-3 overflow-y-auto ${isLandscape ? 'flex-row items-stretch' : 'flex-col'}`}>
         {dialMode === 'docked' && (!isLandscape || settings.dial.dockSide === 'left') && (
           <div className="flex items-center justify-center shrink-0 py-1">{dialNode}</div>
         )}
@@ -430,53 +381,50 @@ export default function App() {
             gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))`,
             gridAutoRows: isLandscape ? 'minmax(74px, 1fr)' : 'minmax(86px, auto)',
           }}
-          className="flex-1 grid gap-2 grid-flow-dense content-start"
+          className="flex-1 grid gap-2.5 grid-flow-dense content-start"
         >
           {settings.buttons.map((b, idx) => {
             const isConfirming = confirmId === b.id;
             const isRec = b.actionValue === 'wispr-toggle' && wisprRecording;
+            const isLetterBadge = b.badge && b.badge.length <= 2 && b.badge !== 'APP';
             return (
               <button
                 key={b.id}
                 type="button"
                 draggable={editMode}
-                onDragStart={() => {
-                  dragIdxRef.current = idx;
-                }}
-                onDragOver={(e) => {
-                  if (editMode) e.preventDefault();
-                }}
-                onDrop={() => {
-                  if (editMode) moveButton(dragIdxRef.current, idx);
-                }}
+                onDragStart={() => { dragIdxRef.current = idx; }}
+                onDragOver={(e) => { if (editMode) e.preventDefault(); }}
+                onDrop={() => { if (editMode) moveButton(dragIdxRef.current, idx); }}
                 onClick={() => {
-                  if (editMode) {
-                    cycleTileSize(b.id);
-                    return;
-                  }
-                  triggerAction(b.actionValue, {
-                    buttonId: b.id,
-                    actionType: b.actionType,
-                    confirm: b.confirm,
-                    label: b.label,
-                  });
+                  if (editMode) { cycleTileSize(b.id); return; }
+                  triggerAction(b.actionValue, { buttonId: b.id, actionType: b.actionType, confirm: b.confirm, label: b.label });
                 }}
                 className={`relative rounded-2xl p-2 flex flex-col items-center justify-center gap-1.5 transition active:scale-95 ${
                   SIZE_CLASSES[b.size || '1x1']
                 } ${getTileClasses(b.color, settings.appSkin)} ${
-                  isRec ? 'ring-2 ring-red-400 animate-pulse' : ''
+                  isRec ? 'ring-2 ring-rose-400 animate-pulse' : ''
                 } ${editMode ? 'ring-2 ring-amber-400/80' : ''}`}
               >
+                {/* APP or Chrome Letter Avatar Badge */}
+                {b.badge && !editMode && (
+                  <span
+                    className={`absolute top-1.5 right-1.5 flex items-center justify-center font-bold border ${
+                      isLetterBadge
+                        ? 'w-5 h-5 rounded-full bg-slate-800/95 border-slate-500 text-[10px] text-white shadow'
+                        : 'px-1.5 py-0.5 rounded-md bg-slate-900/90 border-slate-600/80 text-[8px] tracking-wider text-cyan-200'
+                    }`}
+                  >
+                    {b.badge}
+                  </span>
+                )}
+
                 {editMode && (
-                  <span className="absolute top-1 right-1 px-1.5 py-0.5 rounded bg-black/75 text-amber-300 text-[9px] font-mono">
+                  <span className="absolute top-1 right-1 px-1.5 py-0.5 rounded bg-black/80 text-amber-300 text-[9px] font-mono">
                     {b.size || '1x1'}
                   </span>
                 )}
-                <BrandIcon
-                  name={b.icon}
-                  className={b.size === '2x2' ? 'w-9 h-9' : 'w-6 h-6'}
-                  isPlaying={isPlaying}
-                />
+
+                <BrandIcon name={b.icon} className={b.size === '2x2' ? 'w-10 h-10' : 'w-7 h-7'} isPlaying={isPlaying} />
                 <span className="text-[11px] font-bold leading-tight text-center line-clamp-2">
                   {isConfirming ? `Confirm ${b.label}` : isRec ? 'Recording...' : b.label}
                 </span>
@@ -499,13 +447,11 @@ export default function App() {
         )}
       </main>
 
-      {/* Floating Overlay Dial (renders above everything, draggable anywhere) */}
       {dialMode === 'floating' && dialNode}
 
-      {/* Compact Toast / Edit Hint */}
       {(toast || editMode) && (
-        <div className="fixed bottom-2 left-1/2 -translate-x-1/2 z-40 px-3 py-1 rounded-full bg-black/85 border border-zinc-700 text-zinc-100 text-[11px] font-medium shadow-lg pointer-events-none">
-          {editMode ? 'Edit Mode: Tap a tile to resize (1x1 -> 2x2) or drag to reorder' : toast}
+        <div className="fixed bottom-2 left-1/2 -translate-x-1/2 z-40 px-3 py-1 rounded-full bg-black/85 border border-slate-700 text-slate-100 text-[11px] font-medium shadow-lg pointer-events-none">
+          {editMode ? 'Edit Mode: Tap any button to resize (1x1 -> 2x2) or drag to reorder' : toast}
         </div>
       )}
 

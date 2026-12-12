@@ -44,17 +44,13 @@ class WsHub {
   }
 
   send(ws, data) {
-    if (ws.readyState === 1) {
-      ws.send(JSON.stringify(data));
-    }
+    if (ws.readyState === 1) ws.send(JSON.stringify(data));
   }
 
   broadcast(data) {
     const serialized = JSON.stringify(data);
     for (const ws of this.clients) {
-      if (ws.readyState === 1) {
-        ws.send(serialized);
-      }
+      if (ws.readyState === 1) ws.send(serialized);
     }
   }
 

@@ -1,8 +1,8 @@
 {
   "name": "mykeypad",
-  "version": "2.0.1",
+  "version": "3.0.0",
   "private": true,
-  "description": "My Keypad v2 - Customizable 3D Desk Panel, Floating Jog Dial, Boss Key & Claude Code Deck",
+  "description": "My Keypad v3.0.0 - AI UI 3D Desk Panel, Floating Drag-to-Hide Jog Dial, Chrome Profiles & Version Mix-and-Match",
   "scripts": {
     "setup": "npm install && npm --prefix client install && npm --prefix client run build",
     "build": "npm --prefix client run build",

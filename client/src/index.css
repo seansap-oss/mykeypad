@@ -9,13 +9,34 @@
   }
 }
 
-.skin-cartoon {
-  font-family: 'Trebuchet MS', 'Comic Sans MS', system-ui, sans-serif;
+@keyframes auroraShift {
+  0% { background-position: 0% 50%; }
+  50% { background-position: 100% 50%; }
+  100% { background-position: 0% 50%; }
 }
 
-.skin-retro {
-  font-family: ui-monospace, 'Cascadia Code', 'Courier New', monospace;
+.ai-ui-bg {
+  background: radial-gradient(circle at 18% 20%, rgba(56, 189, 248, 0.16), transparent 42%),
+              radial-gradient(circle at 84% 78%, rgba(168, 85, 247, 0.18), transparent 46%),
+              radial-gradient(circle at 50% 50%, rgba(15, 23, 42, 0.95), #040611 85%);
+  background-size: 160% 160%;
+  animation: auroraShift 16s ease infinite;
 }
+
+.ai-ui-tile {
+  background: linear-gradient(145deg, rgba(30, 41, 59, 0.72), rgba(15, 23, 42, 0.88));
+  border: 1px solid rgba(148, 163, 184, 0.24);
+  box-shadow:
+    0 10px 26px rgba(2, 6, 23, 0.55),
+    inset 0 1px 0 rgba(255, 255, 255, 0.16);
+  backdrop-filter: blur(14px);
+}
+.ai-ui-tile:active {
+  box-shadow: 0 0 22px rgba(56, 189, 248, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.25);
+}
+
+.skin-cartoon { font-family: 'Trebuchet MS', 'Comic Sans MS', system-ui, sans-serif; }
+.skin-retro { font-family: ui-monospace, 'Cascadia Code', 'Courier New', monospace; }
 
 .carbon-bg {
   background-color: #0b0c10;

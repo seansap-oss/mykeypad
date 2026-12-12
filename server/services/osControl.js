@@ -13,6 +13,7 @@ const WIN_VK = {
   'volume-mute': 0xAD,
   'volume-down': 0xAE,
   'volume-up': 0xAF,
+  'key-escape': 0x1B,
 };
 
 function runPowerShell(script, timeout = 9000) {
@@ -95,17 +96,14 @@ if ($pidOut -gt 0) {
           powershell: 'PowerShell',
           explorer: 'Explorer',
           Antigravity: 'Antigravity',
-          ChatGPT: 'ChatGPT',
+          ChatGPT: 'Codex',
         };
         lastActiveApp = prettyMap[name] || name;
       }
       return lastActiveApp;
     }
     if (PLATFORM === 'darwin') {
-      const name = await runAppleScript(
-        'tell application "System Events" to get name of first application process whose frontmost is true',
-        2500
-      );
+      const name = await runAppleScript('tell application "System Events" to get name of first application process whose frontmost is true', 2500);
       if (name) lastActiveApp = name;
       return lastActiveApp;
     }
@@ -120,11 +118,10 @@ async function setVolume(targetPercent) {
   const delta = clamped - currentVolume;
   currentVolume = clamped;
 
-  if (PLATFORM === 'win32') {
+  if (PLATFORM === 'win32' && delta !== 0) {
     const steps = Math.max(1, Math.min(25, Math.round(Math.abs(delta) / 2)));
     const vk = delta >= 0 ? 0xAF : 0xAE;
-    if (delta !== 0) {
-      const script = `
+    const script = `
 $sig = '[DllImport("user32.dll")] public static extern void keybd_event(byte bVk, byte bScan, uint dwFlags, UIntPtr dwExtraInfo);'
 $k = Add-Type -MemberDefinition $sig -Name 'Win32Vol' -Namespace 'MyKeypad' -PassThru
 for ($i = 0; $i -lt ${steps}; $i++) {
@@ -132,16 +129,10 @@ for ($i = 0; $i -lt ${steps}; $i++) {
   $k::keybd_event(${vk}, 0, 2, [UIntPtr]::Zero)
 }
 `;
-      await runPowerShell(script);
-    }
-    return { ok: true, volume: currentVolume };
-  }
-
-  if (PLATFORM === 'darwin') {
+    await runPowerShell(script);
+  } else if (PLATFORM === 'darwin') {
     await runAppleScript(`set volume output volume ${clamped}`);
-    return { ok: true, volume: currentVolume };
   }
-
   return { ok: true, volume: currentVolume };
 }
 
@@ -157,16 +148,16 @@ async function executeBuiltinAction(action) {
       await runPowerShell(winVirtualKeyScript(WIN_VK[action]));
       if (action === 'volume-up') currentVolume = Math.min(100, currentVolume + 4);
       if (action === 'volume-down') currentVolume = Math.max(0, currentVolume - 4);
-      return { action, ok: true, volume: currentVolume, detail: `Sent ${action}` };
+      return { action, ok: true, volume: currentVolume, detail: action === 'key-escape' ? 'Pressed Esc' : `Sent ${action}` };
     }
 
     if (action === 'tab-next') {
-      await runPowerShell(winComboScript([0x11, 0x09])); // Ctrl+Tab
+      await runPowerShell(winComboScript([0x11, 0x09]));
       return { action, ok: true, detail: 'Next browser tab' };
     }
 
     if (action === 'tab-prev') {
-      await runPowerShell(winComboScript([0x11, 0x10, 0x09])); // Ctrl+Shift+Tab
+      await runPowerShell(winComboScript([0x11, 0x10, 0x09]));
       return { action, ok: true, detail: 'Previous browser tab' };
     }
 
@@ -184,14 +175,14 @@ $file = Join-Path $dir ("MyKeypad_" + (Get-Date -Format "yyyyMMdd_HHmmss") + ".p
 $bmp.Save($file, [System.Drawing.Imaging.ImageFormat]::Png)
 [System.Windows.Forms.Clipboard]::SetImage($bmp)
 $g.Dispose(); $bmp.Dispose()
-Write-Output "Saved screenshot to Pictures\Screenshots"
+Write-Output "Saved full screenshot"
 `;
       const out = await runPowerShell(script);
       return { action, ok: true, detail: out || 'Full screenshot saved & copied' };
     }
 
     if (action === 'screenshot-snip') {
-      await runPowerShell(winComboScript([0x5B, 0x10, 0x53])); // Win+Shift+S
+      await runPowerShell(winComboScript([0x5B, 0x10, 0x53]));
       return { action, ok: true, detail: 'Snipping Tool standby ready' };
     }
 
@@ -199,7 +190,6 @@ Write-Output "Saved screenshot to Pictures\Screenshots"
       const decoy1 = escapePsSingle(settings.bossKey?.decoyUrl1 || '');
       const decoy2 = escapePsSingle(settings.bossKey?.decoyUrl2 || '');
       const openDecoys = Boolean(settings.bossKey?.openDecoys && (decoy1 || decoy2));
-
       const script = `
 Add-Type -TypeDefinition @"
 using System;
@@ -264,33 +254,70 @@ Write-Output "Browsers restored"
 
     if (action === 'wispr-toggle') {
       const hk = settings.hotkeys?.wispr || 'ctrl+win';
-      const map = {
-        'ctrl+win': [0x11, 0x5B],
-        'alt+space': [0x12, 0x20],
-        'ctrl+shift+space': [0x11, 0x10, 0x20],
-      };
+      const map = { 'ctrl+win': [0x11, 0x5B], 'alt+space': [0x12, 0x20], 'ctrl+shift+space': [0x11, 0x10, 0x20] };
       await runPowerShell(winComboScript(map[hk] || [0x11, 0x5B]));
       return { action, ok: true, detail: `Wispr Flow (${hk}) toggled` };
     }
 
     if (action === 'mic-mute') {
-      await runPowerShell(winComboScript([0x5B, 0x12, 0x4B])); // Win+Alt+K
+      await runPowerShell(winComboScript([0x5B, 0x12, 0x4B]));
       return { action, ok: true, detail: 'Mic mute toggled' };
+    }
+
+    if (action === 'app-gemini-web' || action === 'app-gemini') {
+      await runPowerShell('Start-Process "https://gemini.google.com/app"');
+      return { action, ok: true, detail: 'Opened Gemini (Web)' };
+    }
+
+    if (action === 'app-gemini-app') {
+      const script = `
+$chrome = "$env:ProgramFiles\Google\Chrome\Application\chrome.exe"
+if (-not (Test-Path $chrome)) { $chrome = "$env:LOCALAPPDATA\Google\Chrome\Application\chrome.exe" }
+if (Test-Path $chrome) {
+  Start-Process $chrome -ArgumentList "--app=https://gemini.google.com/app"
+} else {
+  Start-Process "msedge.exe" -ArgumentList "--app=https://gemini.google.com/app"
+}
+`;
+      await runPowerShell(script);
+      return { action, ok: true, detail: 'Opened Gemini App window' };
+    }
+
+    if (action === 'app-chatgpt') {
+      await runPowerShell('Start-Process "https://chatgpt.com/"');
+      return { action, ok: true, detail: 'Opened ChatGPT (Web)' };
+    }
+
+    if (action === 'app-codex-app') {
+      const script = `
+$p = Get-Process | Where-Object { $_.ProcessName -like '*ChatGPT*' -or $_.ProcessName -like '*Codex*' } | Select-Object -First 1
+if ($p -and $p.MainWindowHandle -ne 0) {
+  Add-Type -TypeDefinition 'using System; using System.Runtime.InteropServices; public class CdxF { [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h); }'
+  [CdxF]::SetForegroundWindow($p.MainWindowHandle) | Out-Null
+} else {
+  Start-Process "shell:AppsFolder\OpenAI.ChatGPT-Desktop_2p2nqsd0c76g0!ChatGPT" -ErrorAction SilentlyContinue
+  if (-not $?) {
+    Start-Process "chrome.exe" -ArgumentList "--app=https://chatgpt.com/" -ErrorAction SilentlyContinue
+  }
+}
+`;
+      await runPowerShell(script);
+      return { action, ok: true, detail: 'Opened Codex App' };
+    }
+
+    if (action === 'app-aistudio') {
+      await runPowerShell('Start-Process "https://aistudio.google.com/"');
+      return { action, ok: true, detail: 'Opened Google AI Studio' };
+    }
+
+    if (action === 'app-google-flow') {
+      await runPowerShell('Start-Process "https://labs.google/fx/tools/flow"');
+      return { action, ok: true, detail: 'Opened Google Flow' };
     }
 
     if (action === 'app-vscode') {
       await runPowerShell('Start-Process "code" -ErrorAction SilentlyContinue; if (-not $?) { Start-Process "$env:LOCALAPPDATA\Programs\Microsoft VS Code\Code.exe" -ErrorAction SilentlyContinue }');
       return { action, ok: true, detail: 'Opened VS Code' };
-    }
-
-    if (action === 'app-chatgpt') {
-      await runPowerShell('Start-Process "https://chatgpt.com/"');
-      return { action, ok: true, detail: 'Opened ChatGPT' };
-    }
-
-    if (action === 'app-gemini') {
-      await runPowerShell('Start-Process "https://gemini.google.com/app"');
-      return { action, ok: true, detail: 'Opened Gemini' };
     }
 
     if (action === 'app-antigravity') {
@@ -346,30 +373,28 @@ if ($procId -gt 0) {
     }
   }
 
-  if (PLATFORM === 'darwin') {
-    const macSimple = {
-      'media-play-pause': 'tell application "System Events" to key code 16 using {command down}',
-      'media-next': 'tell application "Music" to next track',
-      'media-prev': 'tell application "Music" to previous track',
-      'volume-mute': 'set volume output muted not (output muted of (get volume settings))',
-      'tab-next': 'tell application "System Events" to key code 48 using {control down}',
-      'tab-prev': 'tell application "System Events" to key code 48 using {control down, shift down}',
-      'app-terminal': 'tell application "Terminal" to activate',
-      'app-vscode': 'tell application "Visual Studio Code" to activate',
-      'lock-pc': 'tell application "System Events" to keystroke "q" using {control down, command down}',
-    };
-    if (macSimple[action]) {
-      await runAppleScript(macSimple[action]);
-      return { action, ok: true, detail: `Executed ${action}` };
-    }
-  }
-
   return { action, ok: true, detail: `Triggered ${action}` };
 }
 
 async function executeCustomAction({ actionType, actionValue }) {
   if (actionType === 'builtin') {
     return executeBuiltinAction(actionValue);
+  }
+  if (actionType === 'chrome-profile') {
+    const profileDir = escapePsSingle(String(actionValue || 'Default').trim());
+    if (PLATFORM === 'win32') {
+      const script = `
+$chrome = "$env:ProgramFiles\Google\Chrome\Application\chrome.exe"
+if (-not (Test-Path $chrome)) { $chrome = "$env:LOCALAPPDATA\Google\Chrome\Application\chrome.exe" }
+if (Test-Path $chrome) {
+  Start-Process $chrome -ArgumentList "--profile-directory=${profileDir}"
+} else {
+  Start-Process "chrome.exe" -ArgumentList "--profile-directory=${profileDir}"
+}
+`;
+      await runPowerShell(script);
+    }
+    return { action: `chrome:${profileDir}`, ok: true, detail: `Opened Chrome (${profileDir})` };
   }
   if (actionType === 'url') {
     const safeUrl = String(actionValue || '').trim();
@@ -378,19 +403,13 @@ async function executeCustomAction({ actionType, actionValue }) {
       err.statusCode = 400;
       throw err;
     }
-    if (PLATFORM === 'win32') {
-      await runPowerShell(`Start-Process '${escapePsSingle(safeUrl)}'`);
-    } else if (PLATFORM === 'darwin') {
-      await runAppleScript(`open location "${safeUrl.replace(/"/g, '\\"')}"`);
-    }
+    if (PLATFORM === 'win32') await runPowerShell(`Start-Process '${escapePsSingle(safeUrl)}'`);
     return { action: safeUrl, ok: true, detail: `Opened ${safeUrl}` };
   }
   if (actionType === 'app') {
     const safeApp = escapePsSingle(String(actionValue || '').trim());
     if (!safeApp) throw new Error('App path is required');
-    if (PLATFORM === 'win32') {
-      await runPowerShell(`Start-Process '${safeApp}'`);
-    }
+    if (PLATFORM === 'win32') await runPowerShell(`Start-Process '${safeApp}'`);
     return { action: safeApp, ok: true, detail: `Launched ${safeApp}` };
   }
   if (actionType === 'hotkey') {

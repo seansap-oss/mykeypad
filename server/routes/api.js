@@ -13,18 +13,14 @@ function requirePinIfConfigured(req, res, next) {
   if (!PIN) return next();
   const provided = req.headers['x-mykeypad-pin'] || req.query.pin || '';
   if (provided === PIN) return next();
-  return res.status(401).json({
-    code: 'UNAUTHORIZED',
-    message: 'Invalid or missing My Keypad PIN.',
-    requestId: crypto.randomUUID(),
-  });
+  return res.status(401).json({ code: 'UNAUTHORIZED', message: 'Invalid PIN.', requestId: crypto.randomUUID() });
 }
 
 router.get('/health', (req, res) => {
   res.json({
     ok: true,
     app: 'My Keypad',
-    version: '2.0.1',
+    version: '3.0.0',
     hostname: os.hostname(),
     platform: os.platform(),
     connectedPhones: wsHub.clientCount(),
@@ -36,6 +32,7 @@ router.get('/state', requirePinIfConfigured, async (req, res) => {
   const settings = settingsRepo.loadSettings();
   const activeWindow = await osControl.getActiveWindow();
   res.json({
+    version: '3.0.0',
     hostname: os.hostname(),
     activeWindow,
     volume: osControl.getVolume(),
@@ -76,17 +73,14 @@ router.post('/os/action', requirePinIfConfigured, async (req, res) => {
   if (!actionValue) {
     return res.status(400).json({ code: 'MISSING_ACTION', message: 'actionValue is required', requestId: crypto.randomUUID() });
   }
-
   try {
     const result = await osControl.executeCustomAction({ actionType, actionValue });
-
     if (buttonId) {
       const s = settingsRepo.loadSettings();
       s.usageCounts[buttonId] = (s.usageCounts[buttonId] || 0) + 1;
       const saved = settingsRepo.saveSettings(s);
       wsHub.broadcast({ type: 'usage:updated', payload: saved.usageCounts });
     }
-
     res.json(result);
   } catch (err) {
     console.error('[OS Action Error]', err);
@@ -129,9 +123,7 @@ router.post('/claude-decide', requirePinIfConfigured, (req, res) => {
     return res.status(400).json({ code: 'INVALID_DECISION', message: 'id and allow/deny required', requestId: crypto.randomUUID() });
   }
   const result = claudeHookService.decide(id, decision, reason);
-  if (!result.found) {
-    return res.status(404).json({ code: 'NOT_FOUND', message: 'Request expired or resolved', requestId: crypto.randomUUID() });
-  }
+  if (!result.found) return res.status(404).json({ code: 'NOT_FOUND', message: 'Expired or resolved', requestId: crypto.randomUUID() });
   res.json({ ok: true, ...result });
 });
 

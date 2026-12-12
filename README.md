@@ -1,11 +1,3 @@
-# My Keypad v2.0
+# My Keypad v3.0.0
 
-Local-first PC-to-Phone 3D Desk Panel, Floating 4-Way Jog Dial, Boss Key + Decoy Launcher, and Claude Code Approval Deck.
-
-## Quick Start (Windows PowerShell)
-```powershell
-cd D:\mykeypad
-npm run setup
-.\setup-hooks.ps1
-.\start.ps1
-```
+Local-first PC-to-Phone 3D Desk Panel featuring the **AI UI (Quantum Prism)** skin, Floating Drag-to-Hide 4-Way Jog Dial, Non-Destructive Version Profiles & Mix-and-Match, Multi-Profile Chrome buttons with letter badges, real brand logos, Boss Key decoy launcher, and Claude Code hooks.

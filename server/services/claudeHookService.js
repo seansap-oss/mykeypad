@@ -19,26 +19,15 @@ class ClaudeHookService {
     }));
   }
 
-  getHistory() {
-    return this.history.slice(0, 20);
-  }
-
   extractPreview(payload) {
     const toolName = payload.tool_name || payload.toolName || 'Tool';
     const input = payload.tool_input || payload.toolInput || {};
     let commandPreview = '';
-
-    if (typeof input.command === 'string') {
-      commandPreview = input.command;
-    } else if (typeof input.file_path === 'string') {
-      commandPreview = input.file_path;
-    } else if (typeof input.path === 'string') {
-      commandPreview = input.path;
-    } else if (Object.keys(input).length > 0) {
-      commandPreview = JSON.stringify(input).slice(0, 220);
-    } else {
-      commandPreview = `${toolName} requested permission`;
-    }
+    if (typeof input.command === 'string') commandPreview = input.command;
+    else if (typeof input.file_path === 'string') commandPreview = input.file_path;
+    else if (typeof input.path === 'string') commandPreview = input.path;
+    else if (Object.keys(input).length > 0) commandPreview = JSON.stringify(input).slice(0, 220);
+    else commandPreview = `${toolName} requested permission`;
 
     return {
       toolName,
@@ -54,14 +43,12 @@ class ClaudeHookService {
     const createdAt = new Date().toISOString();
 
     return new Promise((resolve) => {
-      const timeoutMs = isTest ? 45000 : HOOK_TIMEOUT_MS;
       const timer = setTimeout(() => {
         if (!this.pending.has(id)) return;
         this.pending.delete(id);
-        this.recordHistory({ id, toolName: info.toolName, commandPreview: info.commandPreview, decision: 'timeout', createdAt });
         wsHub.broadcast({ type: 'hook:resolved', payload: { id, decision: 'timeout' } });
         resolve({ decision: 'timeout', hookResponse: {} });
-      }, timeoutMs);
+      }, isTest ? 45000 : HOOK_TIMEOUT_MS);
 
       this.pending.set(id, { id, ...info, createdAt, isTest, resolve, timer });
       wsHub.broadcast({
@@ -74,12 +61,10 @@ class ClaudeHookService {
   decide(id, decision, reason = '') {
     const entry = this.pending.get(id);
     if (!entry) return { found: false };
-
     clearTimeout(entry.timer);
     this.pending.delete(id);
 
     const normalized = decision === 'allow' ? 'allow' : 'deny';
-    this.recordHistory({ id, toolName: entry.toolName, commandPreview: entry.commandPreview, decision: normalized, createdAt: entry.createdAt });
     wsHub.broadcast({ type: 'hook:resolved', payload: { id, decision: normalized } });
 
     const hookResponse =
@@ -107,11 +92,6 @@ class ClaudeHookService {
 
   notifyDone(summary = 'Claude Code finished its task') {
     wsHub.broadcast({ type: 'claude:done', payload: { summary, timestamp: new Date().toISOString() } });
-  }
-
-  recordHistory(item) {
-    this.history.unshift(item);
-    if (this.history.length > 25) this.history.length = 25;
   }
 }
 
